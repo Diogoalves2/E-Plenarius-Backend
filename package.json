@@ -17,7 +17,7 @@
     "seed:superadmin:prod": "node scripts/create-superadmin.js"
   },
   "dependencies": {
-    "@nestjs/cli": "^11.0.10",
+    "@nestjs/cli": "^12.0.15",
     "@nestjs/common": "^11.1.6",
     "@nestjs/config": "^4.0.2",
     "@nestjs/core": "^11.1.6",
@@ -48,7 +48,7 @@
     "socket.io": "^4.7.5",
     "swagger-ui-express": "^5.0.0",
     "tsconfig-paths": "^4.2.0",
-    "typeorm": "^0.3.20",
+    "typeorm": "^1.1.4",
     "typescript": "^5.3.3"
   },
   "devDependencies": {
