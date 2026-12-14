@@ -1,4 +1,4 @@
-import { Controller, Post, Patch, Get, Body, Param, UseGuards, Req, ParseUUIDPipe } from '@nestjs/common';
+import { Controller, Post, Patch, Get, Delete, Body, Param, UseGuards, Req, ParseUUIDPipe } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { VotingService } from './voting.service';
 import { CastVoteDto } from './dto/cast-vote.dto';
@@ -7,6 +7,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { ChamberAccessService } from '../common/access/chamber-access.service';
+import { Public } from '../common/decorators/public.decorator';
 
 @ApiTags('voting')
 @ApiBearerAuth()
@@ -34,6 +35,28 @@ export class VotingController {
   async closeVoting(@Param('agendaItemId', ParseUUIDPipe) id: string, @CurrentUser() user: any) {
     await this.access.assertAgendaItem(user, id);
     return this.votingService.closeVoting(id, user);
+  }
+
+  /** Matéria exibida no telão para leitura (o telão consulta ao abrir e ao reconectar). */
+  @Get('present/session/:sessionId')
+  @Public()
+  @ApiOperation({ summary: 'Matéria em leitura no telão (público)' })
+  getPresentation(@Param('sessionId', ParseUUIDPipe) sessionId: string) {
+    return this.votingService.getPresentation(sessionId);
+  }
+
+  @Patch('present/:agendaItemId')
+  @ApiOperation({ summary: 'Exibir a matéria no telão para leitura (presidente, vice ou 1º secretário)' })
+  async present(@Param('agendaItemId', ParseUUIDPipe) id: string, @CurrentUser() user: any) {
+    await this.access.assertAgendaItem(user, id);
+    return this.votingService.present(id, user);
+  }
+
+  @Delete('present/session/:sessionId')
+  @ApiOperation({ summary: 'Tirar a matéria do telão' })
+  async clearPresentation(@Param('sessionId', ParseUUIDPipe) sessionId: string, @CurrentUser() user: any) {
+    await this.access.assertSession(user, sessionId);
+    return this.votingService.clearPresentation(sessionId, user);
   }
 
   @Post('cast')

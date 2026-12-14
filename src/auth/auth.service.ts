@@ -295,6 +295,7 @@ export class AuthService {
         chamberId: user.chamberId,
         initials: user.initials,
         party: user.party,
+        title: user.title ?? null,
         avatarUrl: user.avatarUrl ?? null,
       },
     };

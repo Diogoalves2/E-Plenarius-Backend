@@ -129,7 +129,76 @@ export class VotingService {
     });
     const pub = maskSecretCounts(item);
     this.gateway.emitToSession(item.sessionId, 'voting:opened', { agendaItem: pub, openedBy: user.id });
+    // Votação aberta: a leitura da matéria sai do telão (o telão passa a mostrar o placar)
+    await this.clearPresentation(item.sessionId, null);
     return pub;
+  }
+
+  // ── Leitura no telão: presidente, vice ou 1º secretário escolhem a matéria ──
+
+  private async assertCanPresent(user: any) {
+    if (user.role === 'presidente' || user.role === 'vice_presidente') return;
+    const [u] = await this.dataSource.query(`SELECT role, title FROM users WHERE id = $1`, [user.id]);
+    if (u?.role === 'vereador' && /^1º\s*secret/i.test(u.title ?? '')) return;
+    throw new ForbiddenException('Só o presidente, o vice-presidente ou o 1º secretário exibem matérias no telão.');
+  }
+
+  /** Autor para o telão: vereador (com foto), Poder Executivo (prefeitura) ou outro (comissão, mesa…). */
+  private async resolveAuthor(item: AgendaItem) {
+    const cargo = (u: any) => u.title || (u.role === 'presidente' ? 'Presidente' : u.role === 'vice_presidente' ? 'Vice-presidente' : 'Vereador(a)');
+    const asMember = (u: any) => ({ kind: 'vereador', id: u.id, name: u.name, party: u.party ?? null, avatarUrl: u.avatarUrl ?? null, cargo: cargo(u) });
+    const cols = `id, name, party, "avatarUrl", title, role`;
+    if (item.authorUserId) {
+      const [u] = await this.dataSource.query(`SELECT ${cols} FROM users WHERE id = $1`, [item.authorUserId]);
+      if (u) return asMember(u);
+    }
+    const name = (item.authorName ?? '').trim();
+    if (name) {
+      const [u] = await this.dataSource.query(
+        `SELECT ${cols} FROM users WHERE "chamberId"::text = $1 AND lower(name) = lower($2) LIMIT 1`, [item.chamberId, name]);
+      if (u) return asMember(u);
+    }
+    if (/execut|prefeit/i.test(name)) {
+      const [c] = await this.dataSource.query(`SELECT city, state FROM chambers WHERE id::text = $1`, [item.chamberId]);
+      return { kind: 'executivo', name: c ? `Prefeitura Municipal de ${c.city}` : 'Poder Executivo Municipal', city: c?.city ?? null, state: c?.state ?? null };
+    }
+    return { kind: 'outro', name: name || 'Autoria não informada' };
+  }
+
+  async present(agendaItemId: string, user: any) {
+    await this.assertCanPresent(user);
+    const item = await this.agendaService.findOne(agendaItemId);
+    await this.assertSessionRunning(this.dataSource.manager, item.sessionId);
+    const [by] = await this.dataSource.query(`SELECT name FROM users WHERE id = $1`, [user.id]);
+    const payload = {
+      sessionId: item.sessionId,
+      item: {
+        id: item.id, number: item.number, type: item.type, title: item.title, description: item.description ?? null,
+        votingType: item.votingType, majority: item.majority, status: item.status,
+      },
+      author: await this.resolveAuthor(item),
+      presentedBy: by?.name ?? null,
+      at: new Date().toISOString(),
+    };
+    this.agendaService.setPresentation(item.sessionId, payload);
+    await this.auditService.log({
+      chamberId: item.chamberId, sessionId: item.sessionId, userId: user.id, action: 'agenda:presented',
+      targetType: 'agenda_item', targetId: item.id, detail: { number: item.number, title: item.title },
+    });
+    this.gateway.emitToSession(item.sessionId, 'agenda:presented', payload);
+    return payload;
+  }
+
+  async clearPresentation(sessionId: string, user: any | null) {
+    if (user) await this.assertCanPresent(user);
+    if (!this.agendaService.getPresentation(sessionId)) return { ok: true };
+    this.agendaService.setPresentation(sessionId, null);
+    this.gateway.emitToSession(sessionId, 'agenda:presentation_cleared', { sessionId });
+    return { ok: true };
+  }
+
+  getPresentation(sessionId: string) {
+    return this.agendaService.getPresentation(sessionId);
   }
 
   async closeVoting(agendaItemId: string, user: any) {

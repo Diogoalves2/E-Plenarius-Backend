@@ -232,6 +232,25 @@ const ordem = (await call('GET', `/users/chamber/${chA}`, { token: pA.accessToke
 ok(ordem.slice(0, 5).join(',') === 'Pres Alfa,Vice Alfa,Ver 3,Ver 1,Ver 2', 'painel: Mesa Diretora primeiro, depois ordem alfabética', ordem.join(','));
 const ordemTablet = (await call('GET', '/chambers/by-slug/camara-alfa/vereadores')).data.map(u => u.name);
 ok(ordemTablet.join(',') === 'Pres Alfa,Vice Alfa,Ver 3,Ver 1,Ver 2', 'tablet: Mesa Diretora primeiro, depois ordem alfabética', ordemTablet.join(','));
+
+console.log('\n[leitura da matéria no telão]');
+const rItem = (await agendaItem({ title: 'Leitura', authorName: 'Ver 3' })).data;
+ok((await call('PATCH', `/voting/present/${rItem.id}`, { token: t2.accessToken })).status === 403, 'vereador comum não exibe matéria no telão');
+const pr = await call('PATCH', `/voting/present/${rItem.id}`, { token: t3.accessToken });
+ok(pr.status === 200 && pr.data?.author?.kind === 'vereador' && pr.data.author.name === 'Ver 3' && pr.data.author.cargo === '1º Secretário(a)',
+  '1º secretário exibe a matéria; autor vereador identificado com cargo', JSON.stringify(pr.data?.author));
+ok((await call('GET', `/voting/present/session/${sess.id}`)).data?.item?.id === rItem.id, 'telão consulta a matéria em leitura');
+const exItem = (await agendaItem({ title: 'Do Executivo', authorName: 'Executivo Municipal' })).data;
+const pe = await call('PATCH', `/voting/present/${exItem.id}`, { token: pA.accessToken });
+ok(pe.data?.author?.kind === 'executivo' && /^Prefeitura Municipal de /.test(pe.data.author.name), 'autoria do Executivo vira a prefeitura da cidade', pe.data?.author?.name);
+ok((await call('PATCH', `/voting/present/${exItem.id}`, { token: pB.accessToken })).status === 403, 'presidente de outra câmara não exibe matéria');
+await call('PATCH', `/voting/open/${exItem.id}`, { token: pA.accessToken });
+ok((await call('GET', `/voting/present/session/${sess.id}`)).data === null, 'abrir a votação tira a leitura do telão');
+await call('POST', '/voting/cast', { token: t2.accessToken, body: { agendaItemId: exItem.id, choice: 'sim' } });
+await call('PATCH', `/voting/close/${exItem.id}`, { token: pA.accessToken });
+await call('PATCH', `/voting/present/${rItem.id}`, { token: pA.accessToken });
+ok((await call('DELETE', `/voting/present/session/${sess.id}`, { token: pA.accessToken })).status === 200
+  && (await call('GET', `/voting/present/session/${sess.id}`)).data === null, 'presidente tira a matéria do telão');
 const vpPass = (await call('POST', '/auth/login', { body: { identifier: 'vp@t.com', password: 'senhaVice123' } })).data;
 ok(vpPass.mfaSetupRequired === true && !vpPass.accessToken, 'vice-presidente: senha sozinha não entra no painel (2FA obrigatória)');
 const wVp = await login('vp@t.com', 'senhaVice123');

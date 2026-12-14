@@ -86,6 +86,9 @@ export class VotingGateway implements OnGatewayConnection, OnGatewayDisconnect {
       open: !!item,
     });
 
+    const presented = this.agendaService.getPresentation(data.sessionId);
+    if (presented) client.emit('agenda:presented', presented);
+
     return { event: 'session:joined', data: { sessionId: data.sessionId } };
   }
 

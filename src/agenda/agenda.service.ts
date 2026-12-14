@@ -6,6 +6,18 @@ import { CreateAgendaItemDto } from './dto/create-agenda-item.dto';
 
 @Injectable()
 export class AgendaService {
+  /** Matéria exibida no telão para leitura, por sessão. */
+  private readonly presented = new Map<string, any>();
+
+  getPresentation(sessionId: string): any | null {
+    return this.presented.get(sessionId) ?? null;
+  }
+
+  setPresentation(sessionId: string, payload: any | null) {
+    if (payload) this.presented.set(sessionId, payload);
+    else this.presented.delete(sessionId);
+  }
+
   constructor(
     @InjectRepository(AgendaItem)
     private readonly agendaRepo: Repository<AgendaItem>,
