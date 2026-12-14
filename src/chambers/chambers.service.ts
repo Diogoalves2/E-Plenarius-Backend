@@ -122,8 +122,18 @@ export class ChambersService {
     return saved;
   }
 
-  async update(id: string, dto: Partial<{ name: string; city: string; state: string; logoUrl: string; isActive: boolean }>): Promise<Chamber> {
+  async update(id: string, body: Record<string, any>): Promise<Chamber> {
     const chamber = await this.findOne(id);
+    // Só campos editáveis pelo superadmin (nada de id, isActive, regimento etc.)
+    const EDITABLE = ['name', 'city', 'state', 'logoUrl', 'subtitle',
+      'legislaturaInicio', 'legislaturaFim', 'bienioInicio', 'bienioFim', 'anoBienio'] as const;
+    const dto: Partial<Chamber> = {};
+    for (const k of EDITABLE) if (body?.[k] !== undefined) (dto as any)[k] = body[k];
+    if (dto.subtitle !== undefined) {
+      const t = typeof dto.subtitle === 'string' ? dto.subtitle.trim() : '';
+      if (t.length > 120) throw new BadRequestException('Subtítulo: no máximo 120 caracteres');
+      dto.subtitle = t || null;
+    }
     Object.assign(chamber, dto);
     return this.chambersRepo.save(chamber);
   }
@@ -217,10 +227,10 @@ export class ChambersService {
     return chamber;
   }
 
-  async findBySlugPublic(slug: string): Promise<{ id: string; name: string; city: string; state: string; logoUrl: string | null; isActive: boolean; requirePinToVote: boolean; hasActiveSession: boolean }> {
+  async findBySlugPublic(slug: string): Promise<{ id: string; name: string; subtitle: string | null; city: string; state: string; logoUrl: string | null; isActive: boolean; requirePinToVote: boolean; hasActiveSession: boolean }> {
     const chamber = await this.chambersRepo.findOne({
       where: { slug },
-      select: ['id', 'name', 'city', 'state', 'logoUrl', 'isActive', 'requirePinToVote'],
+      select: ['id', 'name', 'subtitle', 'city', 'state', 'logoUrl', 'isActive', 'requirePinToVote'],
     });
     if (!chamber) throw new NotFoundException('Câmara não encontrada');
 

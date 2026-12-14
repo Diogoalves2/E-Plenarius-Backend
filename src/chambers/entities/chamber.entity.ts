@@ -19,6 +19,10 @@ export class Chamber {
   @Column()
   name: string;
 
+  /** Segunda linha abaixo do nome (ex.: "Casa Manoel Dias Neto"). */
+  @Column({ type: 'varchar', length: 120, nullable: true })
+  subtitle: string | null;
+
   @Column()
   city: string;
 

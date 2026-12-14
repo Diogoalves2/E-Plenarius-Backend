@@ -574,6 +574,14 @@ psql(`INSERT INTO audit_logs (id, "chamberId", action, detail, hash, "previousHa
 const avF = (await call('GET', `/audit/chamber/${chB}/verify`, { token: pB.accessToken })).data;
 ok(avF.valid === false && /selo/.test(avF.reason), 'registro forjado com hash correto, sem selo, é detectado', JSON.stringify(avF));
 
+console.log('\n[subtítulo da câmara]');
+ok((await call('PATCH', `/chambers/${chB}`, { token: pB.accessToken, body: { subtitle: 'X' } })).status === 403, 'presidente não edita o cadastro da câmara');
+const subP = await call('PATCH', `/chambers/${chB}`, { token: sa.accessToken, body: { subtitle: '  Casa Manoel Dias Neto  ', slug: 'hack', id: 'x' } });
+ok(subP.status === 200 && subP.data?.subtitle === 'Casa Manoel Dias Neto' && subP.data?.slug !== 'hack', 'superadmin define subtítulo (aparado; slug/id ignorados)', subP.status);
+ok((await call('GET', '/chambers/by-slug/camara-beta')).data?.subtitle === 'Casa Manoel Dias Neto', 'subtítulo na rota pública do tablet');
+ok((await call('PATCH', `/chambers/${chB}`, { token: sa.accessToken, body: { subtitle: 'a'.repeat(121) } })).status === 400, 'subtítulo longo demais rejeitado');
+ok((await call('PATCH', `/chambers/${chB}`, { token: sa.accessToken, body: { subtitle: '' } })).data?.subtitle === null, 'subtítulo vazio remove');
+
 console.log('\n[câmara suspensa]');
 const setSt = (token, body) => call('PATCH', `/chambers/${chB}/status`, { token, body });
 ok((await setSt(pB.accessToken, { active: false })).status === 403, 'presidente não suspende a própria câmara');
