@@ -535,6 +535,7 @@ const sockTry = (origin) => new Promise(r => {
 });
 ok(await sockTry('https://site-malicioso.example') === 'error', 'socket de origem desconhecida recusado');
 ok(await sockTry('http://localhost:3000') === 'connect', 'socket do painel oficial aceito');
+ok(await sockTry(WS) === 'connect', 'socket do app Android (Origin = próprio servidor) aceito');
 
 console.log('\n[selo HMAC + âncora pública]');
 ok((await call('POST', '/users', { token: pB.accessToken, body: { chamberId: chB, name: 'Ver Beta', email: 'vb@t.com', password: 'senhaBeta123', role: 'vereador' } })).status === 201, 'presidente B cadastra membro');

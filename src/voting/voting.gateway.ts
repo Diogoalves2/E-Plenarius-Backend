@@ -11,11 +11,18 @@ import { ChambersService } from '../chambers/chambers.service';
 import { maskSecretCounts } from '../common/integrity';
 
 /**
- * Navegador só conecta a partir do painel oficial (FRONTEND_URL). App nativo e bridge não
- * mandam Origin e seguem liberados. Lido a cada conexão (o .env pode carregar depois do import).
+ * Navegador só conecta a partir do painel oficial (FRONTEND_URL). Bridge e clientes sem
+ * Origin seguem liberados. O app Android (React Native) manda no websocket Origin = endereço
+ * do próprio servidor: mesma origem da API, aceita (antes o tablet nunca conectava ao vivo).
+ * Lido a cada conexão (o .env pode carregar depois do import).
  */
-function originAllowed(origin: string | undefined): boolean {
+function originAllowed(origin: string | undefined, host?: string): boolean {
   if (!origin) return true;
+  try {
+    if (host && new URL(origin).host === host) return true;
+  } catch {
+    return false;
+  }
   const list = (process.env.FRONTEND_URL ?? '').split(',').map(o => o.trim()).filter(Boolean);
   return list.length === 0 || list.includes(origin);
 }
@@ -23,7 +30,7 @@ function originAllowed(origin: string | undefined): boolean {
 @WebSocketGateway({
   cors: { origin: (origin: string | undefined, cb: (e: Error | null, ok?: boolean) => void) => cb(null, originAllowed(origin)), credentials: true },
   // allowRequest vale também para WebSocket puro (o navegador não aplica CORS a ele)
-  allowRequest: (req: any, cb: (err: string | null | undefined, ok: boolean) => void) => cb(null, originAllowed(req.headers.origin)),
+  allowRequest: (req: any, cb: (err: string | null | undefined, ok: boolean) => void) => cb(null, originAllowed(req.headers.origin, req.headers.host)),
   namespace: '/voting',
   maxHttpBufferSize: 16_000,
 })
