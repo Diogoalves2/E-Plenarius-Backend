@@ -1,7 +1,9 @@
-import { Controller, Get, Post, Body, Param, UseGuards, ParseUUIDPipe } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Body, Param, UseGuards, ParseUUIDPipe } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { AgendaService } from './agenda.service';
 import { CreateAgendaItemDto } from './dto/create-agenda-item.dto';
+import { UpdateAgendaItemDto } from './dto/update-agenda-item.dto';
+import { AuditService } from '../audit/audit.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -20,7 +22,36 @@ export class AgendaController {
     private readonly agendaService: AgendaService,
     private readonly access: ChamberAccessService,
     private readonly chambers: ChambersService,
+    private readonly audit: AuditService,
   ) {}
+
+  @Patch(':id')
+  @UseGuards(RolesGuard)
+  @Roles('presidente')
+  @ApiOperation({ summary: 'Editar item da pauta (só antes de ser votado)' })
+  async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateAgendaItemDto, @CurrentUser() user: any) {
+    await this.access.assertAgendaItem(user, id);
+    const item = await this.agendaService.update(id, dto);
+    await this.audit.log({
+      chamberId: item.chamberId, sessionId: item.sessionId, userId: user.id, action: 'agenda:updated',
+      targetType: 'agenda_item', targetId: id, detail: { number: item.number, campos: Object.keys(dto) },
+    });
+    return maskSecretCounts(item);
+  }
+
+  @Delete(':id')
+  @UseGuards(RolesGuard)
+  @Roles('presidente')
+  @ApiOperation({ summary: 'Excluir item da pauta (só antes de ser votado)' })
+  async remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: any) {
+    await this.access.assertAgendaItem(user, id);
+    const item = await this.agendaService.remove(id);
+    await this.audit.log({
+      chamberId: item.chamberId, sessionId: item.sessionId, userId: user.id, action: 'agenda:deleted',
+      targetType: 'agenda_item', targetId: id, detail: { number: item.number, title: item.title },
+    });
+    return { ok: true };
+  }
 
   @Post()
   @UseGuards(RolesGuard)

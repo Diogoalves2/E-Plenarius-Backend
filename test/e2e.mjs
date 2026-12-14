@@ -233,6 +233,17 @@ ok(ordem.slice(0, 5).join(',') === 'Pres Alfa,Vice Alfa,Ver 3,Ver 1,Ver 2', 'pai
 const ordemTablet = (await call('GET', '/chambers/by-slug/camara-alfa/vereadores')).data.map(u => u.name);
 ok(ordemTablet.join(',') === 'Pres Alfa,Vice Alfa,Ver 3,Ver 1,Ver 2', 'tablet: Mesa Diretora primeiro, depois ordem alfabética', ordemTablet.join(','));
 
+console.log('\n[editar e excluir item da pauta]');
+const edItem = (await agendaItem({ title: 'Rascunho', authorName: 'Ver 1' })).data;
+ok((await call('PATCH', `/agenda/${edItem.id}`, { token: pB.accessToken, body: { title: 'hack' } })).status === 403, 'presidente de outra câmara não edita item');
+ok((await call('PATCH', `/agenda/${edItem.id}`, { token: t2.accessToken, body: { title: 'x' } })).status === 403, 'vereador não edita item da pauta');
+const ed = await call('PATCH', `/agenda/${edItem.id}`, { token: pA.accessToken, body: { title: 'Título corrigido', description: 'Ementa nova' } });
+ok(ed.status === 200 && ed.data.title === 'Título corrigido' && ed.data.description === 'Ementa nova', 'presidente edita item pendente');
+ok((await call('DELETE', `/agenda/${edItem.id}`, { token: pA.accessToken })).status === 200
+  && (await call('GET', `/agenda/${edItem.id}`)).status === 404, 'presidente exclui item pendente');
+ok((await call('PATCH', `/agenda/${item.id}`, { token: pA.accessToken, body: { title: 'mudado' } })).status === 400, 'item já votado não pode ser editado');
+ok((await call('DELETE', `/agenda/${item.id}`, { token: pA.accessToken })).status === 400, 'item já votado não pode ser excluído');
+
 console.log('\n[leitura da matéria no telão]');
 const rItem = (await agendaItem({ title: 'Leitura', authorName: 'Ver 3' })).data;
 ok((await call('PATCH', `/voting/present/${rItem.id}`, { token: t2.accessToken })).status === 403, 'vereador comum não exibe matéria no telão');

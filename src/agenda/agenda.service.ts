@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AgendaItem } from './entities/agenda-item.entity';
 import { CreateAgendaItemDto } from './dto/create-agenda-item.dto';
+import { UpdateAgendaItemDto } from './dto/update-agenda-item.dto';
 
 @Injectable()
 export class AgendaService {
@@ -46,6 +47,31 @@ export class AgendaService {
       .orderBy('item.votingClosedAt', 'DESC')
       .addOrderBy('item.createdAt', 'DESC')
       .getMany();
+  }
+
+  /**
+   * Edita o item só enquanto pendente. A condição de status vai no próprio UPDATE: se a
+   * votação abrir ao mesmo tempo, nada é alterado (sem janela entre conferir e gravar).
+   */
+  async update(id: string, dto: UpdateAgendaItemDto): Promise<AgendaItem> {
+    const before = await this.findOne(id);
+    const patch: Record<string, any> = { ...dto };
+    if (patch.pdfUrl === '') patch.pdfUrl = null;
+    // Autor digitado de novo: o vínculo antigo com o vereador deixa de valer
+    if (patch.authorName !== undefined && patch.authorUserId === undefined && patch.authorName !== before.authorName) patch.authorUserId = null;
+    delete patch.status;
+    const r = await this.agendaRepo.update({ id, status: 'pendente' } as any, patch);
+    if (!r.affected) throw new BadRequestException('Projeto em votação ou já votado: não pode ser alterado.');
+    return this.findOne(id);
+  }
+
+  /** Exclui o item só enquanto pendente (mesma trava no próprio DELETE). */
+  async remove(id: string): Promise<AgendaItem> {
+    const item = await this.findOne(id);
+    const r = await this.agendaRepo.delete({ id, status: 'pendente' } as any);
+    if (!r.affected) throw new BadRequestException('Projeto em votação ou já votado: não pode ser excluído.');
+    if (this.getPresentation(item.sessionId)?.item?.id === id) this.setPresentation(item.sessionId, null);
+    return item;
   }
 
   async findOne(id: string): Promise<AgendaItem> {
