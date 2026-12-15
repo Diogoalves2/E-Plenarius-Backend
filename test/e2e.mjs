@@ -335,6 +335,16 @@ const insc = (await call('GET', `/expediente/sessions/${sess.id}/inscritos`, { t
 ok((await call('POST', `/expediente/sessions/${sess.id}/liberar/${insc[0].id}`, { token: pA.accessToken })).status === 201, 'presidente libera a fala');
 await new Promise(r => setTimeout(r, 1200));
 ok((await call('POST', `/expediente/sessions/${sess.id}/encerrar`, { token: pA.accessToken })).status === 200, 'presidente encerra a fala');
+// Fala sem limite de tempo: cronômetro crescente, só o presidente encerra
+await call('POST', `/expediente/sessions/${sess.id}/inscrever`, { token: w3.accessToken, body: { tipo: 'grande' } });
+const inscL = (await call('GET', `/expediente/sessions/${sess.id}/inscritos`, { token: pA.accessToken })).data.find(i => i.status === 'aguardando');
+const libL = await call('POST', `/expediente/sessions/${sess.id}/liberar/${inscL?.id}`, { token: pA.accessToken, body: { livre: true } });
+ok(libL.status === 201 && libL.data?.livre === true && libL.data?.duracao === 0, 'presidente libera fala sem limite de tempo', libL.status);
+await new Promise(r => setTimeout(r, 2300));
+const atL = (await call('GET', `/expediente/sessions/${sess.id}/ativo`, { token: pA.accessToken })).data?.ativo;
+ok(atL?.livre === true && atL?.tempoRestante >= 2, 'fala livre: cronômetro conta para cima', JSON.stringify(atL?.tempoRestante));
+ok((await call('POST', `/expediente/sessions/${sess.id}/ajustar`, { token: pA.accessToken, body: { delta: 1 } })).status === 400, 'fala livre: não há tempo a ajustar');
+ok((await call('POST', `/expediente/sessions/${sess.id}/encerrar`, { token: pA.accessToken })).status === 200, 'presidente encerra a fala livre');
 await call('PATCH', `/sessions/${sess.id}/phase`, { token: pA.accessToken, body: { phase: 'ordem_do_dia' } });
 
 console.log('\n[socket: placar secreto]');

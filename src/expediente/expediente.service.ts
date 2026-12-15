@@ -39,8 +39,12 @@ interface AparteAtivo {
 
 interface TimerState {
   timer: Interval;
+  /** Fala com tempo: segundos restantes. Fala livre: segundos decorridos (cronômetro crescente). */
   tempoRestante: number;
+  /** Duração total em segundos; 0 na fala livre. */
   duracao: number;
+  /** Sem limite de tempo: conta para cima e só o presidente encerra. */
+  livre: boolean;
   inscricaoId: string;
   vereador: VereadorInfo;
   tipo: 'grande' | 'pequeno';
@@ -215,7 +219,7 @@ export class ExpedienteService {
 
   // ─── Tempo principal ───────────────────────────────────────────────────────
 
-  async liberarTempo(sessionId: string, inscricaoId: string) {
+  async liberarTempo(sessionId: string, inscricaoId: string, livre = false) {
     if (this.timers.has(sessionId)) {
       throw new BadRequestException('Já há um vereador com tempo liberado. Encerre antes de liberar outro.');
     }
@@ -229,7 +233,7 @@ export class ExpedienteService {
     const isGuest = !!inscricao.guestName;
     if (!isGuest && !inscricao.user) throw new NotFoundException('Dados do vereador não encontrados');
 
-    const duracao = isGuest
+    const duracao = livre ? 0 : isGuest
       ? (inscricao.guestTempo ?? 5) * 60
       : inscricao.tipo === 'grande' ? 10 * 60 : 5 * 60;
 
@@ -261,10 +265,12 @@ export class ExpedienteService {
       tipo: inscricao.tipo,
       duracao,
       tempoRestante: duracao,
+      livre,
       vereador,
     });
     await this.record(sessionId, 'fala:iniciada', {
-      tipo: inscricao.tipo, orador: vereador.name, cargo: vereador.title ?? vereador.party, convidado: isGuest, duracaoSeg: duracao,
+      tipo: inscricao.tipo, orador: vereador.name, cargo: vereador.title ?? vereador.party, convidado: isGuest,
+      ...(livre ? { livre: true } : { duracaoSeg: duracao }),
     }, isGuest ? undefined : vereador.id);
     if (!isGuest) await this.emitAudio('audio:unmute', sessionId, vereador.id, 'fala_liberada');
 
@@ -272,6 +278,12 @@ export class ExpedienteService {
       const state = this.timers.get(sessionId);
       if (!state || state.paused) return;
 
+      if (state.livre) {
+        // Sem limite: cronômetro crescente; só o presidente encerra
+        state.tempoRestante++;
+        this.gateway.emitToSession(sessionId, 'expediente:tick', { tempoRestante: state.tempoRestante, livre: true });
+        return;
+      }
       state.tempoRestante--;
       this.gateway.emitToSession(sessionId, 'expediente:tick', { tempoRestante: state.tempoRestante });
 
@@ -290,6 +302,7 @@ export class ExpedienteService {
       timer,
       tempoRestante: duracao,
       duracao,
+      livre,
       inscricaoId,
       vereador,
       tipo: inscricao.tipo,
@@ -298,12 +311,13 @@ export class ExpedienteService {
       aparteAtivo: null,
     });
 
-    return { ok: true, duracao, inscricaoId };
+    return { ok: true, duracao, livre, inscricaoId };
   }
 
   async ajustarTempo(sessionId: string, delta: 1 | -1) {
     const state = this.timers.get(sessionId);
     if (!state) throw new BadRequestException('Nenhum expediente ativo');
+    if (state.livre) throw new BadRequestException('Fala sem limite de tempo: não há tempo a ajustar.');
     state.tempoRestante = Math.max(0, state.tempoRestante + delta * 60);
     this.gateway.emitToSession(sessionId, 'expediente:ajuste', {
       tempoRestante: state.tempoRestante,
@@ -321,13 +335,13 @@ export class ExpedienteService {
       state.aparteAtivo = null;
     }
 
-    const { inscricaoId, vereador, tipo, duracao, tempoRestante } = state;
+    const { inscricaoId, vereador, tipo, duracao, tempoRestante, livre } = state;
     this.clearTimer(sessionId);
     await this.inscricoesRepo.update(inscricaoId, { status: 'concluido' });
     this.gateway.emitToSession(sessionId, 'expediente:encerrado', { motivo: 'encerrado_presidente' });
     await this.emitAudioMute(sessionId, vereador?.id, 'encerrado_presidente');
     await this.record(sessionId, 'fala:encerrada', {
-      tipo, orador: vereador?.name, motivo: 'encerrado_presidente', usadoSeg: Math.max(0, duracao - tempoRestante),
+      tipo, orador: vereador?.name, motivo: 'encerrado_presidente', usadoSeg: livre ? tempoRestante : Math.max(0, duracao - tempoRestante),
     });
     return { ok: true };
   }
@@ -350,6 +364,8 @@ export class ExpedienteService {
         inscricaoId: state.inscricaoId,
         tipo: state.tipo,
         tempoRestante: state.tempoRestante,
+        duracao: state.duracao,
+        livre: state.livre,
         vereador: state.vereador,
         paused: state.paused,
         solicitacoesAparte: state.solicitacoes,
@@ -361,6 +377,8 @@ export class ExpedienteService {
       inscricaoId: state.inscricaoId,
       tipo: state.tipo,
       tempoRestante: state.tempoRestante,
+      duracao: state.duracao,
+      livre: state.livre,
       vereador: state.vereador,
       paused: state.paused,
       solicitacoesAparte: state.solicitacoes,

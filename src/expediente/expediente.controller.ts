@@ -6,6 +6,7 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { ExpedienteService } from './expediente.service';
 import { InscreverExpedienteDto } from './dto/inscrever-expediente.dto';
 import { AjustarTempoDto } from './dto/ajustar-tempo.dto';
+import { LiberarTempoDto } from './dto/liberar-tempo.dto';
 import { CriarConvidadoDto } from './dto/criar-convidado.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -123,12 +124,13 @@ export class ExpedienteController {
   @Post(':sessionId/liberar/:inscricaoId')
   @UseGuards(RolesGuard)
   @Roles('presidente', 'vice_presidente')
-  @ApiOperation({ summary: 'Presidente libera tempo do vereador' })
+  @ApiOperation({ summary: 'Presidente libera tempo do vereador (livre = sem limite, cronômetro crescente)' })
   liberarTempo(
     @Param('sessionId') sessionId: string,
     @Param('inscricaoId') inscricaoId: string,
+    @Body() dto: LiberarTempoDto,
   ) {
-    return this.service.liberarTempo(sessionId, inscricaoId);
+    return this.service.liberarTempo(sessionId, inscricaoId, !!dto?.livre);
   }
 
   @Post(':sessionId/ajustar')
