@@ -292,7 +292,8 @@ export class VotingService {
       if (!dto.pin) {
         throw new BadRequestException({ statusCode: 400, code: 'PIN_REQUIRED', message: 'Confirme o voto com seu PIN.' });
       }
-      const key = `pin:${user.id}`;
+      // Trava própria da confirmação de voto (só tablet já logado chega aqui)
+      const key = `pin:vote:${user.id}`;
       this.attempts.assertNotLocked(key);
       const u = await this.usersRepo.createQueryBuilder('u').addSelect('u.pinHash').where('u.id = :id', { id: user.id }).getOne();
       if (!u || !(await u.validatePin(dto.pin))) {

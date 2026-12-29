@@ -51,10 +51,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     }
 
     return {
-      id: payload.sub,
-      email: payload.email,
-      role: payload.role,
-      chamberId: payload.chamberId,
+      // Perfil e câmara do banco: rebaixar alguém vale na hora, sem esperar o token expirar
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      chamberId: user.chamberId,
       device: payload.device ?? null,
     };
   }

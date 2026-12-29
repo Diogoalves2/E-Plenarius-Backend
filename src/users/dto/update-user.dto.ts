@@ -1,5 +1,5 @@
 import { ApiPropertyOptional, ApiProperty } from '@nestjs/swagger';
-import { IsBoolean, IsEmail, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { IsBoolean, IsEmail, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength, ValidateIf } from 'class-validator';
 import { UserRole } from '../entities/user.entity';
 
 /** Campos editáveis via PATCH /users/:id. Qualquer outro campo é rejeitado pelo ValidationPipe. */
@@ -28,6 +28,7 @@ export class UpdateUserDto {
   initials?: string;
 
   @ApiPropertyOptional({ nullable: true }) @IsOptional() @IsString()
+  @ValidateIf(o => !!o.avatarUrl) @Matches(/^\/uploads\/[\w.-]+$/, { message: 'Foto inválida: envie a imagem pelo sistema.' })
   avatarUrl?: string | null;
 
   @ApiPropertyOptional() @IsOptional() @IsBoolean()

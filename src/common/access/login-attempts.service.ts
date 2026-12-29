@@ -22,15 +22,24 @@ export class LoginAttemptsService {
     }
   }
 
-  registerFailure(key: string) {
+  /**
+   * max/lockMs por chave: travas por usuário+origem usam o padrão (5 em 5 min); o teto geral
+   * por usuário é mais alto, para quem está de fora não conseguir travar o vereador sozinho.
+   */
+  registerFailure(key: string, max = LoginAttemptsService.MAX_FAILURES, lockMs = LoginAttemptsService.LOCK_MS) {
+    const now = Date.now();
     const entry = this.failures.get(key) ?? { count: 0, lockedUntil: 0 };
-    if (entry.lockedUntil && entry.lockedUntil <= Date.now()) entry.count = 0;
+    if (entry.lockedUntil && entry.lockedUntil <= now) { entry.count = 0; entry.lockedUntil = 0; }
     entry.count += 1;
-    if (entry.count >= LoginAttemptsService.MAX_FAILURES) {
-      entry.lockedUntil = Date.now() + LoginAttemptsService.LOCK_MS;
-      this.logger.warn(`bloqueado ${key} por ${LoginAttemptsService.LOCK_MS / 60000} min`);
+    if (entry.count >= max) {
+      entry.lockedUntil = now + lockMs;
+      this.logger.warn(`bloqueado ${key} por ${lockMs / 60000} min`);
     }
     this.failures.set(key, entry);
+    // Mapa em memória não cresce sem limite (chaves por IP)
+    if (this.failures.size > 50_000) {
+      for (const [k, e] of this.failures) if (!e.lockedUntil || e.lockedUntil <= now) this.failures.delete(k);
+    }
   }
 
   clear(key: string) {

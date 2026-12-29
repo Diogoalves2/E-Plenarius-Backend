@@ -129,6 +129,12 @@ export class ChambersService {
       'legislaturaInicio', 'legislaturaFim', 'bienioInicio', 'bienioFim', 'anoBienio'] as const;
     const dto: Partial<Chamber> = {};
     for (const k of EDITABLE) if (body?.[k] !== undefined) (dto as any)[k] = body[k];
+    if (dto.logoUrl !== undefined) {
+      if (dto.logoUrl && (typeof dto.logoUrl !== 'string' || !/^\/uploads\/[\w.-]+$/.test(dto.logoUrl))) {
+        throw new BadRequestException('Logo inválida: envie a imagem pelo sistema.');
+      }
+      dto.logoUrl = (dto.logoUrl || null) as any;
+    }
     if (dto.subtitle !== undefined) {
       const t = typeof dto.subtitle === 'string' ? dto.subtitle.trim() : '';
       if (t.length > 120) throw new BadRequestException('Subtítulo: no máximo 120 caracteres');

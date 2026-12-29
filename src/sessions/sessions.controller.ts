@@ -44,28 +44,28 @@ export class SessionsController {
   @Get('chamber/:chamberId')
   @Public()
   @ApiOperation({ summary: 'Listar sessões da câmara' })
-  findByChamber(@Param('chamberId') chamberId: string) {
+  findByChamber(@Param('chamberId', ParseUUIDPipe) chamberId: string) {
     return this.sessionsService.findByChamber(chamberId);
   }
 
   @Get('active/:chamberId')
   @Public()
   @ApiOperation({ summary: 'Sessão em andamento' })
-  findActive(@Param('chamberId') chamberId: string) {
+  findActive(@Param('chamberId', ParseUUIDPipe) chamberId: string) {
     return this.sessionsService.findActive(chamberId);
   }
 
   @Get('current/:chamberId')
   @Public()
   @ApiOperation({ summary: 'Sessão atual (em andamento ou agendada mais próxima)' })
-  findCurrent(@Param('chamberId') chamberId: string) {
+  findCurrent(@Param('chamberId', ParseUUIDPipe) chamberId: string) {
     return this.sessionsService.findCurrent(chamberId);
   }
 
   @Get(':id')
   @Public()
   @ApiOperation({ summary: 'Buscar sessão por ID' })
-  findOne(@Param('id') id: string) {
+  findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.sessionsService.findOne(id);
   }
 
@@ -128,7 +128,7 @@ export class SessionsController {
   @Get(':id/presences')
   @Public()
   @ApiOperation({ summary: 'Listar presenças da sessão' })
-  getPresences(@Param('id') id: string) {
+  getPresences(@Param('id', ParseUUIDPipe) id: string) {
     return this.sessionsService.getPresences(id);
   }
 

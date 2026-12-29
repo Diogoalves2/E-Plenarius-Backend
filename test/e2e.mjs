@@ -464,6 +464,16 @@ await call('PATCH', `/users/${v3.id}/pin`, { token: pA.accessToken, body: { pin:
 const st = [];
 for (let i = 0; i < 6; i++) st.push((await call('POST', '/auth/mobile-login', { body: { userId: v3.id, pin: '000000', deviceKey: KEY2, deviceName: 'x' } })).status);
 ok(st.slice(0, 5).every(s => s === 401) && st[5] === 429, 'bloqueio após 5 PINs errados', st.join(','));
+const offTab = await call('POST', '/auth/mobile-login', { body: { userId: v3.id, pin: '739154', deviceKey: KEY4, deviceName: 'Tablet' } });
+ok(offTab.status === 200 && !!offTab.data?.accessToken, 'tentativas de aparelho desconhecido não travam o tablet oficial do vereador', offTab.status);
+const dup = await Promise.all([1, 2].map(() => call('POST', '/auth/refresh', { body: { refreshToken: offTab.data.refreshToken } })));
+ok(dup.map(r => r.status).sort().join(',') === '200,401', 'mesmo refresh token usado 2x ao mesmo tempo: só uma renovação vale', dup.map(r => r.status).join(','));
+
+console.log('\n[foto e logo só do próprio sistema]');
+ok((await call('PATCH', `/users/${v1.id}`, { token: pA.accessToken, body: { avatarUrl: '@evil.example/x.png' } })).status === 400, 'foto com endereço externo recusada');
+ok((await call('PATCH', `/users/${v1.id}`, { token: pA.accessToken, body: { avatarUrl: null } })).status === 200, 'remover foto continua permitido');
+ok((await call('PATCH', `/chambers/${chA}`, { token: sa.accessToken, body: { logoUrl: 'https://evil.example/l.png' } })).status === 400, 'logo com endereço externo recusada');
+ok((await fetch(`${B.replace(/\/api$/, '')}/uploads/recordings/tmp/x`)).status === 404, 'envio de gravação em andamento não é público');
 
 console.log('\n[ata automática]');
 ok((await call('PATCH', `/sessions/${sess.id}/end`, { token: pA.accessToken })).status === 200, 'presidente encerra a sessão');

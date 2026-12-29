@@ -76,6 +76,8 @@ async function bootstrap() {
   });
   // Partes da gravação da sessão chegam como binário (20 MB cada, abaixo do limite do Nginx).
   app.use('/api/recordings', raw({ type: 'application/octet-stream', limit: '21mb' }));
+  // Partes/original da gravação em envio ficam fora do acesso público
+  app.use('/uploads/recordings/tmp', (_req: any, res: any) => res.status(404).end());
   app.useStaticAssets(uploadsDir, {
     prefix: '/uploads',
     setHeaders: (res, filePath) => {

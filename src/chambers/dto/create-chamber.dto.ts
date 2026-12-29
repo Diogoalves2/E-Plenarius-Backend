@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsString, IsOptional, Length, Matches } from 'class-validator';
+import { IsString, IsOptional, Length, Matches, ValidateIf } from 'class-validator';
 
 export class CreateChamberDto {
   @ApiProperty({ example: 'Câmara Municipal de Vila Aurora' })
@@ -23,5 +23,7 @@ export class CreateChamberDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @ValidateIf(o => !!o.logoUrl)
+  @Matches(/^\/uploads\/[\w.-]+$/, { message: 'Logo inválida: envie a imagem pelo sistema.' })
   logoUrl?: string;
 }

@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEmail, IsEnum, IsOptional, IsString, IsUUID, MinLength, Matches } from 'class-validator';
+import { IsEmail, IsEnum, IsOptional, IsString, IsUUID, MinLength, Matches, ValidateIf } from 'class-validator';
 import { UserRole } from '../entities/user.entity';
 
 export class CreateUserDto {
@@ -48,5 +48,7 @@ export class CreateUserDto {
   @ApiPropertyOptional({ example: '/uploads/avatars/abc.jpg' })
   @IsOptional()
   @IsString()
+  @ValidateIf(o => !!o.avatarUrl)
+  @Matches(/^\/uploads\/[\w.-]+$/, { message: 'Foto inválida: envie a imagem pelo sistema.' })
   avatarUrl?: string;
 }

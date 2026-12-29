@@ -21,16 +21,16 @@ export class AuthController {
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Login com e-mail e senha' })
-  login(@Body() dto: LoginDto) {
-    return this.authService.login(dto);
+  login(@Body() dto: LoginDto, @Ip() ip: string) {
+    return this.authService.login(dto, ip);
   }
 
   @Post('mobile-login')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Login do app mobile: userId + PIN de 4 dígitos' })
-  mobileLogin(@Body() dto: MobileLoginDto) {
-    return this.authService.mobileLogin(dto);
+  mobileLogin(@Body() dto: MobileLoginDto, @Ip() ip: string) {
+    return this.authService.mobileLogin(dto, ip);
   }
 
   @Post('refresh')

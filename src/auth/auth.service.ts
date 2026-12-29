@@ -36,7 +36,7 @@ export class AuthService {
     private readonly mfa: MfaService,
   ) {}
 
-  async login(dto: LoginDto) {
+  async login(dto: LoginDto, ip = '') {
     this.logger.log(`[login] tentativa identifier=${dto.identifier}`);
     let user;
     try {
@@ -50,7 +50,10 @@ export class AuthService {
       throw new UnauthorizedException('Credenciais inválidas');
     }
 
-    this.attempts.assertNotLocked(`pwd:${user.id}`);
+    // Trava por usuário+IP (5 em 5 min) e teto geral por usuário (30 → 30 min): alguém de fora
+    // não tranca o presidente só errando a senha dele.
+    const pwdKeys = [`pwd:${user.id}:${ip}`, `pwd:${user.id}`];
+    pwdKeys.forEach(k => this.attempts.assertNotLocked(k));
     let valid: boolean;
     try {
       valid = await user.validatePassword(dto.password);
@@ -60,10 +63,11 @@ export class AuthService {
     }
     if (!valid) {
       this.logger.warn(`[login] senha invalida user=${user.id}`);
-      this.attempts.registerFailure(`pwd:${user.id}`);
+      this.attempts.registerFailure(pwdKeys[0]);
+      this.attempts.registerFailure(pwdKeys[1], 30, 30 * 60 * 1000);
       throw new UnauthorizedException('Credenciais inválidas');
     }
-    this.attempts.clear(`pwd:${user.id}`);
+    this.attempts.clear(pwdKeys[0]);
 
     if (!user.isActive) throw new ForbiddenException('Conta desativada');
     await this.assertChamberActive(user);
@@ -127,7 +131,7 @@ export class AuthService {
     });
   }
 
-  async mobileLogin(dto: MobileLoginDto) {
+  async mobileLogin(dto: MobileLoginDto, ip = '') {
     this.logger.log(`[mobile-login] userId=${dto.userId}`);
 
     const user = await this.usersService.findByIdWithPin(dto.userId);
@@ -141,7 +145,6 @@ export class AuthService {
       throw new UnauthorizedException('PIN não cadastrado. Solicite ao presidente.');
     }
 
-    this.attempts.assertNotLocked(`pin:${user.id}`);
 
     // Tablet precisa estar cadastrado e aprovado pelo presidente da câmara.
     const device = await this.devices.findByKey(dto.deviceKey);
@@ -155,12 +158,18 @@ export class AuthService {
       throw new ForbiddenException(this.pendingMessage(device.code));
     }
 
+    // Tablet aprovado da câmara: trava só dele (a chave do tablet é secreta, quem está de fora
+    // não consegue travar o vereador no tablet oficial). Tablet desconhecido: por IP + teto geral.
+    const trusted = device?.status === 'aprovado';
+    const pinKeys = trusted ? [`pin:dev:${device!.id}:${user.id}`] : [`pin:ip:${user.id}:${ip}`, `pin:new:${user.id}`];
+    pinKeys.forEach(k => this.attempts.assertNotLocked(k));
     const valid = await user.validatePin(dto.pin);
     if (!valid) {
-      this.attempts.registerFailure(`pin:${user.id}`);
+      this.attempts.registerFailure(pinKeys[0]);
+      if (pinKeys[1]) this.attempts.registerFailure(pinKeys[1], 20, 60 * 60 * 1000);
       throw new UnauthorizedException('PIN incorreto');
     }
-    this.attempts.clear(`pin:${user.id}`);
+    this.attempts.clear(pinKeys[0]);
 
     // Tablet novo + PIN correto: registra como pendente. Só entra depois da aprovação.
     if (!device) {
@@ -224,9 +233,8 @@ export class AuthService {
     }
 
     // Rotate: revoke old, issue new (mantendo o vínculo com o tablet)
-    stored.revoked = true;
-    await this.refreshTokenRepo.save(stored);
-
+    const used = await this.refreshTokenRepo.update({ id: stored.id, revoked: false }, { revoked: true });
+    if (!used.affected) throw new UnauthorizedException('Refresh token inválido ou expirado');
     return this.generateTokens(stored.user, {
       mobileDevice: stored.mobileDevice ?? undefined,
       deviceId: stored.deviceId ?? undefined,
