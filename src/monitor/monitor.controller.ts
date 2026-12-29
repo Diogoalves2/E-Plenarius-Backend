@@ -40,6 +40,15 @@ export class MonitorController {
     return this.monitor.snapshot({ group, level });
   }
 
+  @Get('chamber')
+  @UseGuards(RolesGuard)
+  @Roles('presidente', 'vice_presidente', 'secretaria')
+  @ApiOperation({ summary: 'Tablets da própria câmara (sinal e bateria) para o presidente conferir antes da sessão' })
+  chamberTablets(@CurrentUser() user: any) {
+    if (!user.chamberId) throw new ForbiddenException('Usuário sem câmara.');
+    return this.monitor.chamberTablets(user.chamberId);
+  }
+
   @Post('heartbeat')
   @HttpCode(200)
   @ApiOperation({ summary: 'Batimento do tablet (a cada minuto): bateria, versão do app, tela atual' })

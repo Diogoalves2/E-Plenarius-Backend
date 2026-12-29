@@ -15,6 +15,13 @@ import { DevicesService } from '../devices/devices.service';
 import { IsString, Matches } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 
+export class SignedAtaDto {
+  @ApiProperty({ example: '/uploads/doc_0123456789abcdef0123456789abcdef.pdf' })
+  @IsString()
+  @Matches(/^\/uploads\/doc_[0-9a-f]{32}\.pdf$/, { message: 'Envie o PDF da ata pelo painel.' })
+  url: string;
+}
+
 export class SetPhaseDto {
   @ApiProperty({ example: 'ordem_do_dia' })
   @IsString() @Matches(/^[a-z0-9_]{2,40}$/)
@@ -103,6 +110,19 @@ export class SessionsController {
   @ApiOperation({ summary: 'Ata da sessão montada da auditoria (presenças, roteiro, falas, votações, hashes)' })
   ata(@Param('id', ParseUUIDPipe) id: string) {
     return this.ataService.build(id);
+  }
+
+  @Patch(':id/ata/assinada')
+  @UseGuards(RolesGuard)
+  @Roles('presidente', 'vice_presidente', 'secretaria')
+  @ApiOperation({ summary: 'Publicar a ata assinada digitalmente (PDF com assinatura gov.br/ICP-Brasil)' })
+  async attachSignedAta(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: SignedAtaDto,
+    @CurrentUser() user: any,
+  ) {
+    await this.access.assertSession(user, id);
+    return this.sessionsService.attachSignedAta(id, body.url, user.id);
   }
 
   @Patch(':id/stream')

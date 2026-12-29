@@ -113,6 +113,39 @@ export class MonitorService implements OnModuleInit, OnModuleDestroy {
     for (const [k, t] of this.lowBatteryAlerted) if (t < cut) this.lowBatteryAlerted.delete(k);
   }
 
+  // ── Tablets da câmara (visão do presidente) ───────────────────────────────
+
+  async chamberTablets(chamberId: string) {
+    const rows: any[] = await this.db.query(`
+      SELECT d.id, COALESCE(d.label, d.name, d.code) AS label, d."lastHeartbeatAt", d."loggedOutAt", d."lastSeenAt",
+        d."batteryLevel", d.charging, d."appVersion", u.name AS "userName", u."avatarUrl", u.initials
+      FROM devices d LEFT JOIN users u ON u.id::text = d."lastUserId"::text
+      WHERE d.status = 'aprovado' AND d."chamberId"::text = $1
+      ORDER BY u.name NULLS LAST, label`, [chamberId]);
+    const now = Date.now();
+    const tablets = rows.map(t => {
+      const beat = t.lastHeartbeatAt ? new Date(t.lastHeartbeatAt).getTime() : 0;
+      const loggedOut = !!t.loggedOutAt && new Date(t.loggedOutAt).getTime() >= beat;
+      const online = !loggedOut && !!beat && now - beat < ONLINE_MS;
+      return {
+        id: t.id, label: t.label, userName: t.userName, avatarUrl: t.avatarUrl, initials: t.initials,
+        online, loggedOut, lastSeenAt: t.lastHeartbeatAt ?? t.lastSeenAt,
+        batteryLevel: t.batteryLevel, charging: t.charging, appVersion: t.appVersion,
+        lowBattery: online && t.batteryLevel != null && t.batteryLevel <= LOW_BATTERY && !t.charging,
+      };
+    });
+    return {
+      generatedAt: new Date().toISOString(),
+      lowBatteryThreshold: LOW_BATTERY,
+      summary: {
+        total: tablets.length,
+        online: tablets.filter(t => t.online).length,
+        lowBattery: tablets.filter(t => t.lowBattery).length,
+      },
+      tablets,
+    };
+  }
+
   // ── Batimento do tablet ───────────────────────────────────────────────────
 
   async heartbeat(deviceId: string, userId: string, chamberId: string | null, b: HeartbeatInput) {

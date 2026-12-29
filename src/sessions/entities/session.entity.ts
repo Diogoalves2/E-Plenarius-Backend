@@ -54,6 +54,21 @@ export class Session {
   @Column({ nullable: true })
   youtubeThumbnailUrl: string;
 
+  /** Ata em PDF assinada digitalmente (gov.br / ICP-Brasil), enviada depois do encerramento. */
+  @Column({ type: 'varchar', length: 200, nullable: true })
+  ataSignedUrl: string | null;
+
+  /** SHA-256 do PDF assinado, registrado na auditoria (prova de qual arquivo foi publicado). */
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  ataSignedHash: string | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  ataSignedAt: Date | null;
+
+  /** Quantidade de assinaturas digitais encontradas no PDF. */
+  @Column({ type: 'int', nullable: true })
+  ataSignatures: number | null;
+
   @Column({ nullable: true })
   createdById: string;
 

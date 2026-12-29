@@ -8,6 +8,20 @@ import { withPublicUser } from '../common/serialize';
 import { VotingGateway } from '../voting/voting.gateway';
 import { AuditService } from '../audit/audit.service';
 import { ChambersService } from '../chambers/chambers.service';
+import { createHash } from 'crypto';
+import { readFile, stat } from 'fs/promises';
+import { join } from 'path';
+
+const UPLOADS_DIR = process.env.UPLOADS_DIR || join(process.cwd(), 'uploads');
+
+/** Assinaturas digitais de um PDF (dicionários /Sig com /ByteRange, padrão PAdES / gov.br / ICP-Brasil). */
+export function countPdfSignatures(pdf: Buffer): number {
+  const text = pdf.toString('latin1');
+  if (!text.startsWith('%PDF-')) return 0;
+  const ranges = text.match(/\/ByteRange\s*\[\s*\d+\s+\d+\s+\d+\s+\d+\s*\]/g)?.length ?? 0;
+  const sigs = text.match(/\/SubFilter\s*\/(adbe\.pkcs7\.detached|adbe\.pkcs7\.sha1|ETSI\.CAdES\.detached|ETSI\.RFC3161)/g)?.length ?? 0;
+  return Math.min(ranges, sigs);
+}
 
 @Injectable()
 export class SessionsService implements OnModuleInit, OnModuleDestroy {
@@ -98,6 +112,38 @@ export class SessionsService implements OnModuleInit, OnModuleDestroy {
     });
     this.gateway.emitToSession(id, 'session:phase', { sessionId: id, phase, label: def.label, at: session.phaseStartedAt });
     return saved;
+  }
+
+  /**
+   * Publica a ata assinada digitalmente (PDF exportado da ata, assinado no gov.br ou com
+   * certificado ICP-Brasil e enviado por /upload/pdf). Só depois do encerramento.
+   */
+  async attachSignedAta(id: string, url: string, userId: string) {
+    const session = await this.findOne(id);
+    if (session.status !== 'encerrada') throw new BadRequestException('A ata assinada só pode ser enviada depois do encerramento da sessão.');
+    const m = /^\/uploads\/(doc_[0-9a-f]{32}\.pdf)$/.exec(url ?? '');
+    if (!m) throw new BadRequestException('Envie o PDF da ata pelo painel.');
+    const path = join(UPLOADS_DIR, m[1]);
+    const info = await stat(path).catch(() => null);
+    if (!info?.isFile()) throw new BadRequestException('Arquivo da ata não encontrado. Envie novamente.');
+    const pdf = await readFile(path);
+    const signatures = countPdfSignatures(pdf);
+    if (!signatures) {
+      throw new BadRequestException('O PDF não tem assinatura digital. Assine a ata no gov.br (assinador.iti.br) ou com certificado ICP-Brasil e envie o arquivo assinado.');
+    }
+    const hash = createHash('sha256').update(pdf).digest('hex');
+    const previous = session.ataSignedHash;
+    session.ataSignedUrl = url;
+    session.ataSignedHash = hash;
+    session.ataSignedAt = new Date();
+    session.ataSignatures = signatures;
+    await this.sessionsRepo.save(session);
+    await this.audit.log({
+      chamberId: session.chamberId, sessionId: id, userId, action: 'ata:assinada',
+      targetType: 'session', targetId: id,
+      detail: { number: session.number, sha256: hash, assinaturas: signatures, bytes: pdf.length, substitui: previous ?? null },
+    });
+    return { ataSignedUrl: url, ataSignedHash: hash, ataSignedAt: session.ataSignedAt, ataSignatures: signatures };
   }
 
   async updateStream(id: string, dto: { youtubeUrl?: string; youtubeThumbnailUrl?: string }): Promise<Session> {

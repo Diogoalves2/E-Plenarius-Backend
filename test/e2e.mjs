@@ -486,6 +486,11 @@ const mon = (await call('GET', '/monitor', { token: sa.accessToken })).data;
 const tabMon = mon?.tablets?.find(t => t.online && t.batteryLevel === 15);
 ok(['ok', 'warn', 'critical'].includes(mon?.status) && mon.system?.db?.latencyMs >= 0 && Array.isArray(mon.live), 'monitoramento: estado do sistema e sessões ao vivo', mon?.status);
 ok(!!tabMon && tabMon.appVersion === '1.2.0' && tabMon.lastScreen === 'home', 'monitoramento: tablet online com bateria e versão', JSON.stringify(tabMon && { b: tabMon.batteryLevel, v: tabMon.appVersion }));
+const chTabs = await call('GET', '/monitor/chamber', { token: pA.accessToken });
+ok(chTabs.status === 200 && chTabs.data.tablets.some(t => t.online && t.batteryLevel === 15 && t.lowBattery) && chTabs.data.summary.lowBattery >= 1,
+  'presidente vê sinal e bateria dos tablets da câmara', JSON.stringify(chTabs.data?.summary));
+ok(chTabs.data.tablets.every(t => !('code' in t) && !('otaUpdateId' in t)), 'visão do presidente não expõe código do aparelho');
+ok((await call('GET', '/monitor/chamber', { token: offTab.data.accessToken })).status === 403, 'vereador não acessa os tablets da câmara');
 const kindsSeen = new Set(mon.events.map(e => e.kind));
 ok(['pin_errado', 'bloqueio_tentativas', 'bateria_baixa'].every(k => kindsSeen.has(k)), 'monitoramento registra PIN errado, bloqueio e bateria baixa', [...kindsSeen].join(','));
 ok(mon.events.every(e => !JSON.stringify(e).includes('739154')), 'eventos não guardam o PIN digitado');
@@ -510,6 +515,23 @@ const ataTie = ata1.votacoes.find(v => v.title === 'Empate');
 ok(ataTie?.nominal?.length === 3 && ataTie.explanation && ataTie.resultHash, 'ata traz votação nominal, explicação e hash do resultado');
 const ataSecret = ata1.votacoes.find(v => v.title === 'Secreto');
 ok(ataSecret && ataSecret.nominal === null && ataSecret.votantes.length === 3, 'ata de votação secreta lista só quem votou');
+
+console.log('\n[ata assinada digitalmente]');
+const sendPdf = async (content) => {
+  const f = new FormData();
+  f.append('file', new Blob([content], { type: 'application/pdf' }), 'ata.pdf');
+  return (await fetch(B + '/upload/pdf', { method: 'POST', headers: { Authorization: `Bearer ${pA.accessToken}` }, body: f })).json();
+};
+const plainPdf = await sendPdf('%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n%%EOF');
+ok((await call('PATCH', `/sessions/${sess.id}/ata/assinada`, { token: pA.accessToken, body: { url: plainPdf.url } })).status === 400, 'PDF sem assinatura digital é recusado');
+const signedPdf = await sendPdf('%PDF-1.7\n1 0 obj << /Type /Sig /Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached /ByteRange [0 120 4216 300] /Contents <3082> >> endobj\n%%EOF');
+ok((await call('PATCH', `/sessions/${sess.id}/ata/assinada`, { token: offTab.data.accessToken, body: { url: signedPdf.url } })).status === 403, 'vereador não publica a ata assinada');
+ok((await call('PATCH', `/sessions/${sess.id}/ata/assinada`, { token: pA.accessToken, body: { url: 'https://evil.example/ata.pdf' } })).status === 400, 'ata assinada só de arquivo enviado ao sistema');
+const signedRes = await call('PATCH', `/sessions/${sess.id}/ata/assinada`, { token: pA.accessToken, body: { url: signedPdf.url } });
+ok(signedRes.status === 200 && /^[0-9a-f]{64}$/.test(signedRes.data.ataSignedHash) && signedRes.data.ataSignatures === 1, 'presidente publica a ata assinada (hash e nº de assinaturas)', signedRes.status);
+const pubSess = (await call('GET', `/sessions/${sess.id}`)).data;
+ok(pubSess.ataSignedUrl === signedPdf.url && pubSess.ataSignedHash === signedRes.data.ataSignedHash, 'ata assinada aparece na consulta pública da sessão');
+ok((await call('GET', `/sessions/${sess.id}/ata`)).data.documentHash === ata1.documentHash, 'publicar a ata assinada não altera o hash do documento da ata');
 
 console.log('\n[portal de transparência]');
 const sum = (await call('GET', `/public/chambers/${chA}`)).data;
