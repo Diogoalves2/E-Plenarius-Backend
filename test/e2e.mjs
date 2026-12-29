@@ -503,6 +503,62 @@ await call('POST', '/monitor/heartbeat', { token: offTab.data.accessToken, body:
 const tabBack = (await call('GET', '/monitor', { token: sa.accessToken })).data.tablets.find(t => t.id === tabMon?.id);
 ok(tabBack?.online === true && tabBack.loggedOut === false, 'novo batimento (novo login) volta a ficar online');
 
+console.log('\n[quem preside no tablet: presidente → vice → secretário]');
+const KEY5 = 'k5'.padEnd(40, 'e'), KEY6 = 'k6'.padEnd(40, 'f'), KEY7 = 'k7'.padEnd(40, '7');
+const v4 = (await mk(4)).data, t4 = await tablet(v4, '519384', KEY7);
+await call('POST', `/sessions/${sess.id}/presence`, { token: t4.accessToken });
+const tP = await tablet(pA.user, '731946', KEY5), tV = await tablet(vp, '846215', KEY6);
+ok(!!tP?.accessToken && !!tV?.accessToken, 'presidente e vice entram pelos tablets');
+const tSec = offTab.data; // v3 = 1º Secretário(a), tablet com batimento recente
+const beat = (t) => call('POST', '/monitor/heartbeat', { token: t.accessToken, body: { screen: 'home' } });
+await call('POST', `/sessions/${sess.id}/presence`, { token: tP.accessToken });
+await call('POST', `/sessions/${sess.id}/presence`, { token: tV.accessToken });
+await beat(tP); await beat(tV); await beat(tSec);
+const presiding = async (t = tV) => (await call('GET', `/sessions/${sess.id}/presiding`, { token: t.accessToken })).data;
+const phase = (t, p) => call('PATCH', `/sessions/${sess.id}/phase`, { token: t.accessToken, body: { phase: p } });
+let pr0 = await presiding();
+ok(pr0?.userId === pA.user.id && pr0.role === 'presidente', 'presidente na sessão preside', JSON.stringify(pr0));
+const vpDenied = await phase(tV, 'grande_expediente');
+ok(vpDenied.status === 403 && /Presidente Pres Alfa/.test(vpDenied.data?.message), 'com o presidente presente, o vice não controla pelo tablet', vpDenied.data?.message);
+ok((await phase(tSec, 'grande_expediente')).status === 403, 'secretário não controla com presidente presente');
+ok((await phase(t4, 'grande_expediente')).status === 403, 'vereador comum nunca controla');
+ok((await phase(tP, 'grande_expediente')).status === 200, 'presidente controla pelo tablet');
+ok((await phase(wVp, 'grande_expediente')).status === 200, 'painel web: vice segue podendo (regra só do app)');
+ok((await call('GET', `/sessions/${sess.id}/presiding`, { token: pB.accessToken })).status === 403, 'outra câmara não consulta quem preside');
+
+ok((await call('DELETE', '/sessions/leave', { token: tP.accessToken })).status === 200, 'presidente sai da conta no tablet');
+await call('POST', '/auth/logout', { token: tP.accessToken, body: { refreshToken: tP.refreshToken } });
+const pr1 = await presiding();
+ok(pr1?.userId === vp.id && pr1.role === 'vice_presidente', 'sem o presidente, o vice preside', JSON.stringify(pr1));
+ok((await phase(tV, 'ordem_do_dia')).status === 200, 'vice assume os controles no tablet');
+const vOpenItem = (await agendaItem({ title: 'Vice no tablet' })).data;
+ok((await call('PATCH', `/voting/open/${vOpenItem.id}`, { token: tSec.accessToken })).status === 403, 'secretário não abre votação com o vice presidindo');
+ok((await call('PATCH', `/voting/open/${vOpenItem.id}`, { token: tV.accessToken })).status === 200, 'vice abre votação pelo tablet');
+ok((await call('PATCH', `/voting/close/${vOpenItem.id}`, { token: tV.accessToken })).status === 200, 'vice encerra votação pelo tablet');
+
+ok((await call('DELETE', '/sessions/leave', { token: tV.accessToken })).status === 200, 'vice sai da conta no tablet');
+await call('DELETE', '/sessions/leave', { token: wVp.accessToken }); // e do painel (sai da presença)
+const pr2 = await presiding(tSec);
+ok(pr2?.userId === v3.id && pr2.role === 'secretario_1', 'sem presidente e vice, o 1º secretário preside', JSON.stringify(pr2));
+ok((await phase(tSec, 'grande_expediente')).status === 200, 'secretário assume os controles no tablet');
+ok((await call('POST', `/expediente/sessions/${sess.id}/inscricoes/abrir/grande`, { token: tSec.accessToken })).status !== 403, 'secretário controla o expediente');
+await call('PATCH', `/chambers/${chA}/settings`, { token: pA.accessToken, body: { presidentVoteRule: 'tie_only' } });
+const sItem2 = (await agendaItem({ title: 'Secretário preside' })).data;
+ok((await call('PATCH', `/voting/open/${sItem2.id}`, { token: tSec.accessToken })).status === 200, 'secretário abre votação');
+ok((await call('POST', '/voting/cast', { token: t4.accessToken, body: { agendaItemId: sItem2.id, choice: 'sim' } })).status === 201, 'vereador vota (1x0)');
+const secEarly = await call('POST', '/voting/cast', { token: tSec.accessToken, body: { agendaItemId: sItem2.id, choice: 'sim' } });
+ok(secEarly.status === 403 && /quem preside/.test(secEarly.data?.message), 'regra do voto de quem preside vale para o secretário', secEarly.data?.message);
+ok((await call('PATCH', `/voting/close/${sItem2.id}`, { token: tSec.accessToken })).status === 200, 'secretário encerra a votação');
+await call('PATCH', `/chambers/${chA}/settings`, { token: pA.accessToken, body: { presidentVoteRule: 'always' } });
+
+const tP2 = await tablet(pA.user, '731946', KEY5); // presidente volta
+await call('POST', `/sessions/${sess.id}/presence`, { token: tP2.accessToken });
+await beat(tP2);
+ok((await presiding(tSec))?.userId === pA.user.id, 'presidente voltou: preside de novo');
+ok((await phase(tSec, 'ordem_do_dia')).status === 403, 'secretário perde os controles quando o presidente volta');
+ok((await phase(tP2, 'ordem_do_dia')).status === 200, 'presidente retoma os controles');
+await call('POST', `/sessions/${sess.id}/presence`, { token: wVp.accessToken });
+
 console.log('\n[ata automática]');
 ok((await call('PATCH', `/sessions/${sess.id}/end`, { token: pA.accessToken })).status === 200, 'presidente encerra a sessão');
 const ata1 = (await call('GET', `/sessions/${sess.id}/ata`)).data;

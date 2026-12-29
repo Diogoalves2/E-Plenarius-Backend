@@ -9,6 +9,7 @@ import { AjustarTempoDto } from './dto/ajustar-tempo.dto';
 import { LiberarTempoDto } from './dto/liberar-tempo.dto';
 import { CriarConvidadoDto } from './dto/criar-convidado.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { SessionControlGuard } from '../voting/session-control.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -32,8 +33,7 @@ export class ExpedienteController {
   }
 
   @Post(':sessionId/inscricoes/abrir/:tipo')
-  @UseGuards(RolesGuard)
-  @Roles('presidente', 'vice_presidente')
+  @UseGuards(SessionControlGuard)
   @HttpCode(200)
   @ApiOperation({ summary: 'Presidente abre inscrições do tipo (grande|pequeno)' })
   abrirInscricoes(
@@ -44,8 +44,7 @@ export class ExpedienteController {
   }
 
   @Post(':sessionId/inscricoes/encerrar/:tipo')
-  @UseGuards(RolesGuard)
-  @Roles('presidente', 'vice_presidente')
+  @UseGuards(SessionControlGuard)
   @HttpCode(200)
   @ApiOperation({ summary: 'Presidente encerra inscrições do tipo (grande|pequeno)' })
   encerrarInscricoes(
@@ -97,8 +96,7 @@ export class ExpedienteController {
   // ─── Convidados ───────────────────────────────────────────────────────────
 
   @Post(':sessionId/convidado')
-  @UseGuards(RolesGuard)
-  @Roles('presidente', 'vice_presidente')
+  @UseGuards(SessionControlGuard)
   @ApiOperation({ summary: 'Presidente adiciona convidado ao expediente' })
   inscreverConvidado(
     @Param('sessionId') sessionId: string,
@@ -108,8 +106,7 @@ export class ExpedienteController {
   }
 
   @Delete(':sessionId/convidado/:inscricaoId')
-  @UseGuards(RolesGuard)
-  @Roles('presidente', 'vice_presidente')
+  @UseGuards(SessionControlGuard)
   @HttpCode(200)
   @ApiOperation({ summary: 'Presidente remove convidado da lista' })
   removerConvidado(
@@ -122,8 +119,7 @@ export class ExpedienteController {
   // ─── Controles do presidente ───────────────────────────────────────────────
 
   @Post(':sessionId/liberar/:inscricaoId')
-  @UseGuards(RolesGuard)
-  @Roles('presidente', 'vice_presidente')
+  @UseGuards(SessionControlGuard)
   @ApiOperation({ summary: 'Presidente libera tempo do vereador (livre = sem limite, cronômetro crescente)' })
   liberarTempo(
     @Param('sessionId') sessionId: string,
@@ -134,8 +130,7 @@ export class ExpedienteController {
   }
 
   @Post(':sessionId/ajustar')
-  @UseGuards(RolesGuard)
-  @Roles('presidente', 'vice_presidente')
+  @UseGuards(SessionControlGuard)
   @HttpCode(200)
   @ApiOperation({ summary: 'Presidente ajusta tempo (+1 ou -1 minuto)' })
   ajustar(@Param('sessionId') sessionId: string, @Body() dto: AjustarTempoDto) {
@@ -143,8 +138,7 @@ export class ExpedienteController {
   }
 
   @Post(':sessionId/encerrar')
-  @UseGuards(RolesGuard)
-  @Roles('presidente', 'vice_presidente')
+  @UseGuards(SessionControlGuard)
   @HttpCode(200)
   @ApiOperation({ summary: 'Presidente encerra expediente ativo' })
   encerrar(@Param('sessionId') sessionId: string) {
@@ -152,8 +146,7 @@ export class ExpedienteController {
   }
 
   @Post(':sessionId/cortar-fala')
-  @UseGuards(RolesGuard)
-  @Roles('presidente', 'vice_presidente')
+  @UseGuards(SessionControlGuard)
   @HttpCode(200)
   @ApiOperation({ summary: 'Presidente muta canal de áudio do orador atual (sem encerrar expediente)' })
   cortarFala(@Param('sessionId') sessionId: string) {
@@ -186,8 +179,7 @@ export class ExpedienteController {
   }
 
   @Post(':sessionId/aparte/aceitar/:userId')
-  @UseGuards(RolesGuard)
-  @Roles('presidente', 'vice_presidente')
+  @UseGuards(SessionControlGuard)
   @HttpCode(200)
   @ApiOperation({ summary: 'Presidente aceita aparte de um vereador' })
   aceitarAparte(
@@ -198,8 +190,7 @@ export class ExpedienteController {
   }
 
   @Post(':sessionId/aparte/encerrar')
-  @UseGuards(RolesGuard)
-  @Roles('presidente', 'vice_presidente')
+  @UseGuards(SessionControlGuard)
   @HttpCode(200)
   @ApiOperation({ summary: 'Presidente encerra aparte ativo' })
   encerrarAparte(@Param('sessionId') sessionId: string) {

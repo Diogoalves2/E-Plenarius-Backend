@@ -8,6 +8,7 @@ import { withPublicUser } from '../common/serialize';
 import { VotingGateway } from '../voting/voting.gateway';
 import { AuditService } from '../audit/audit.service';
 import { ChambersService } from '../chambers/chambers.service';
+import { PresidingService } from '../voting/presiding.service';
 import { createHash } from 'crypto';
 import { readFile, stat } from 'fs/promises';
 import { join } from 'path';
@@ -34,6 +35,7 @@ export class SessionsService implements OnModuleInit, OnModuleDestroy {
     private readonly gateway: VotingGateway,
     private readonly audit: AuditService,
     private readonly chambers: ChambersService,
+    private readonly presiding: PresidingService,
   ) {}
 
   async create(dto: CreateSessionDto, createdById: string): Promise<Session> {
@@ -222,6 +224,7 @@ export class SessionsService implements OnModuleInit, OnModuleDestroy {
     await this.audit.log({ chamberId: session.chamberId, sessionId, userId, action: 'presence:confirmed' });
     const presentCount = await this.presenceRepo.count({ where: { sessionId } });
     this.gateway.emitToSession(sessionId, 'quorum:updated', { sessionId, presentCount, userId, action: 'added' });
+    this.presiding.refresh(sessionId).catch(() => undefined);
     return saved;
   }
 
@@ -238,6 +241,7 @@ export class SessionsService implements OnModuleInit, OnModuleDestroy {
     }
     const presentCount = await this.presenceRepo.count({ where: { sessionId } });
     this.gateway.emitToSession(sessionId, 'quorum:updated', { sessionId, presentCount, userId, action: 'removed' });
+    this.presiding.refresh(sessionId).catch(() => undefined);
   }
 
   async leaveActiveSession(userId: string, chamberId?: string): Promise<void> {

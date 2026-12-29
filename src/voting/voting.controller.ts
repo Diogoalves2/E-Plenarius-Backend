@@ -3,6 +3,7 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { VotingService } from './voting.service';
 import { CastVoteDto } from './dto/cast-vote.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { SessionControlGuard } from './session-control.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -20,8 +21,7 @@ export class VotingController {
   ) {}
 
   @Patch('open/:agendaItemId')
-  @UseGuards(RolesGuard)
-  @Roles('presidente', 'vice_presidente')
+  @UseGuards(SessionControlGuard)
   @ApiOperation({ summary: 'Abrir votação (presidente)' })
   async openVoting(@Param('agendaItemId', ParseUUIDPipe) id: string, @CurrentUser() user: any) {
     await this.access.assertAgendaItem(user, id);
@@ -29,8 +29,7 @@ export class VotingController {
   }
 
   @Patch('close/:agendaItemId')
-  @UseGuards(RolesGuard)
-  @Roles('presidente', 'vice_presidente')
+  @UseGuards(SessionControlGuard)
   @ApiOperation({ summary: 'Encerrar votação (presidente)' })
   async closeVoting(@Param('agendaItemId', ParseUUIDPipe) id: string, @CurrentUser() user: any) {
     await this.access.assertAgendaItem(user, id);

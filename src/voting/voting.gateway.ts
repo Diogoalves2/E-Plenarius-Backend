@@ -101,6 +101,18 @@ export class VotingGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
   }
 
+  /** Usuário com socket autenticado na sala da sessão (tablet ou painel web; telão é visitante). */
+  hasUserSocket(sessionId: string, userId: string): boolean {
+    const nsp: any = this.server;
+    const set: Set<string> | undefined = nsp?.adapter?.rooms?.get?.(`session:${sessionId}`);
+    if (!set) return false;
+    for (const id of set) {
+      const u = nsp.sockets?.get?.(id)?.data?.user;
+      if (u?.sub && String(u.sub) === userId) return true;
+    }
+    return false;
+  }
+
   handleDisconnect(client: Socket) {
     this.logger.log(`Client disconnected: ${client.id}`);
   }

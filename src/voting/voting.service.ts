@@ -18,6 +18,7 @@ import { seal, sealEnabled, sealMatches } from '../common/seal';
 import { ChambersService } from '../chambers/chambers.service';
 import { LoginAttemptsService } from '../common/access/login-attempts.service';
 import { monitor } from '../monitor/monitor-bus';
+import { PresidingService } from './presiding.service';
 
 const VOTER_ROLES = ['vereador', 'presidente', 'vice_presidente'];
 
@@ -43,19 +44,17 @@ export class VotingService {
     private readonly gateway: VotingGateway,
     private readonly chambers: ChambersService,
     private readonly attempts: LoginAttemptsService,
+    private readonly presiding: PresidingService,
   ) {}
 
   /**
-   * Quem preside a sessão: o presidente, se presente; na ausência dele, o vice-presidente presente.
-   * A regra regimental de voto do presidente (só desempate etc.) vale para quem preside.
+   * Quem preside a sessão (presidente → vice → 1º → 2º secretário, o primeiro presente e com o
+   * tablet conectado). A regra regimental de voto do presidente (só desempate etc.) vale para ele.
+   * Se ninguém da Mesa estiver conectado, cai para a presença (a regra não fica sem dono).
    */
-  private async presidingUserId(m: EntityManager, sessionId: string): Promise<string | null> {
-    const rows: { id: string; role: string }[] = await m.query(
-      `SELECT u.id, u.role FROM session_presences p JOIN users u ON u.id = p."userId"
-        WHERE p."sessionId" = $1 AND u.role IN ('presidente', 'vice_presidente')`,
-      [sessionId],
-    );
-    return (rows.find(r => r.role === 'presidente') ?? rows.find(r => r.role === 'vice_presidente'))?.id ?? null;
+  private async presidingUserId(_m: EntityManager, sessionId: string): Promise<string | null> {
+    const p = (await this.presiding.resolve(sessionId)) ?? (await this.presiding.resolve(sessionId, false));
+    return p?.userId ?? null;
   }
 
   /** Vereadores + presidente com presença confirmada na sessão. */

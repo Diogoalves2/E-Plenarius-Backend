@@ -5,6 +5,8 @@ import { SessionsService } from './sessions.service';
 import { CreateSessionDto } from './dto/create-session.dto';
 import { UpdateStreamDto } from './dto/update-stream.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { SessionControlGuard } from '../voting/session-control.guard';
+import { PresidingService } from '../voting/presiding.service';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -39,6 +41,7 @@ export class SessionsController {
     private readonly ataService: AtaService,
     private readonly chambers: ChambersService,
     private readonly devices: DevicesService,
+    private readonly presiding: PresidingService,
   ) {}
 
   @Post()
@@ -97,12 +100,18 @@ export class SessionsController {
   }
 
   @Patch(':id/phase')
-  @UseGuards(RolesGuard)
-  @Roles('presidente', 'vice_presidente')
+  @UseGuards(SessionControlGuard)
   @ApiOperation({ summary: 'Mudar a fase do roteiro da sessão' })
   async setPhase(@Param('id', ParseUUIDPipe) id: string, @Body() body: SetPhaseDto, @CurrentUser() user: any) {
     await this.access.assertSession(user, id);
     return this.sessionsService.setPhase(id, body.phase, user.id);
+  }
+
+  @Get(':id/presiding')
+  @ApiOperation({ summary: 'Quem preside a sessão agora no app (presidente → vice → 1º → 2º secretário presentes e conectados)' })
+  async presidingNow(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: any) {
+    await this.access.assertSession(user, id);
+    return (await this.presiding.resolve(id)) ?? { sessionId: id, userId: null };
   }
 
   @Get(':id/ata')

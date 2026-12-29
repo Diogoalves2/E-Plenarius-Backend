@@ -7,6 +7,8 @@ import { User } from '../users/entities/user.entity';
 import { VotingService } from './voting.service';
 import { VotingController } from './voting.controller';
 import { VotingGateway } from './voting.gateway';
+import { PresidingService } from './presiding.service';
+import { SessionControlGuard } from './session-control.guard';
 import { AgendaModule } from '../agenda/agenda.module';
 import { AuditModule } from '../audit/audit.module';
 import { ChambersModule } from '../chambers/chambers.module';
@@ -26,8 +28,8 @@ import { ChambersModule } from '../chambers/chambers.module';
       inject: [ConfigService],
     }),
   ],
-  providers: [VotingService, VotingGateway],
+  providers: [VotingService, VotingGateway, PresidingService, SessionControlGuard],
   controllers: [VotingController],
-  exports: [VotingService, VotingGateway],
+  exports: [VotingService, VotingGateway, PresidingService, SessionControlGuard],
 })
 export class VotingModule {}
