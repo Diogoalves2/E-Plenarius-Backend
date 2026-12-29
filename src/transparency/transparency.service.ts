@@ -10,6 +10,15 @@ const CLOSED = `('aprovado', 'rejeitado')`;
  * Portal de transparência (LAI): somente dados públicos por natureza — votações encerradas,
  * votos nominais de votação ABERTA, presença em sessões encerradas. Votação secreta expõe só o placar.
  */
+/**
+ * Matérias antigas (ou digitadas à mão) guardam só o nome do autor. Na leitura, o nome
+ * conta como autoria do parlamentar quando identifica um único cadastro da câmara ($1).
+ */
+const AUTHORS_CTE = `WITH uniq_names AS (
+  SELECT lower(btrim(name)) AS k, min(id::text) AS id FROM users
+   WHERE "chamberId"::text = $1::text AND role IN ('vereador', 'presidente', 'vice_presidente')
+   GROUP BY 1 HAVING count(*) = 1)`;
+
 @Injectable()
 export class TransparencyService {
   constructor(
@@ -132,9 +141,12 @@ export class TransparencyService {
       [userId],
     );
     const autorias = await this.q(
-      `SELECT id, number, type, title, status, "votingClosedAt" FROM agenda_items
-        WHERE "authorUserId" = $1 ORDER BY "createdAt" DESC LIMIT 100`,
-      [userId],
+      `${AUTHORS_CTE}
+       SELECT ai.id, ai.number, ai.type, ai.title, ai.status, ai."votingClosedAt"
+         FROM agenda_items ai LEFT JOIN uniq_names un ON ai."authorUserId" IS NULL AND un.k = lower(btrim(ai."authorName"))
+        WHERE ai."chamberId"::text = $1::text AND COALESCE(ai."authorUserId"::text, un.id) = $2::text
+        ORDER BY ai."createdAt" DESC LIMIT 100`,
+      [chamberId, userId],
     );
     return { ...this.withRate(m), votos, autorias };
   }
@@ -195,9 +207,11 @@ export class TransparencyService {
       [chamberId],
     );
     const autorias = await this.q(
-      `SELECT "authorUserId" AS id, COUNT(*)::int AS total,
-              COUNT(*) FILTER (WHERE status = 'aprovado')::int AS aprovadas
-         FROM agenda_items WHERE "chamberId" = $1 AND "authorUserId" IS NOT NULL
+      `${AUTHORS_CTE}
+       SELECT COALESCE(ai."authorUserId"::text, un.id) AS id, COUNT(*)::int AS total,
+              COUNT(*) FILTER (WHERE ai.status = 'aprovado')::int AS aprovadas
+         FROM agenda_items ai LEFT JOIN uniq_names un ON ai."authorUserId" IS NULL AND un.k = lower(btrim(ai."authorName"))
+        WHERE ai."chamberId"::text = $1::text AND COALESCE(ai."authorUserId"::text, un.id) IS NOT NULL
         GROUP BY 1`,
       [chamberId],
     );

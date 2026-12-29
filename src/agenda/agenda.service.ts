@@ -5,6 +5,9 @@ import { AgendaItem } from './entities/agenda-item.entity';
 import { CreateAgendaItemDto } from './dto/create-agenda-item.dto';
 import { UpdateAgendaItemDto } from './dto/update-agenda-item.dto';
 
+/** Perfis que assinam matérias como parlamentar. */
+const AUTHOR_ROLES = `('vereador', 'presidente', 'vice_presidente')`;
+
 @Injectable()
 export class AgendaService {
   /** Matéria exibida no telão para leitura, por sessão. */
@@ -25,8 +28,28 @@ export class AgendaService {
   ) {}
 
   async create(dto: CreateAgendaItemDto): Promise<AgendaItem> {
-    const item = this.agendaRepo.create(dto);
+    const authorUserId = await this.resolveAuthorUserId(dto.chamberId, dto.authorName, dto.authorUserId);
+    const item = this.agendaRepo.create({ ...dto, authorUserId: authorUserId ?? undefined });
     return this.agendaRepo.save(item);
+  }
+
+  /**
+   * Vínculo da autoria com o cadastro do vereador. O id enviado precisa ser de um parlamentar
+   * da mesma câmara; sem id, liga pelo nome quando ele identifica um único parlamentar.
+   */
+  private async resolveAuthorUserId(chamberId: string, authorName?: string | null, authorUserId?: string | null): Promise<string | null> {
+    if (authorUserId) {
+      const [u] = await this.agendaRepo.manager.query(
+        `SELECT id FROM users WHERE id::text = $1 AND "chamberId"::text = $2::text AND role IN ${AUTHOR_ROLES}`, [authorUserId, chamberId]);
+      if (!u) throw new BadRequestException('Autor informado não é vereador desta câmara.');
+      return u.id;
+    }
+    const name = (authorName ?? '').trim();
+    if (!name) return null;
+    const rows = await this.agendaRepo.manager.query(
+      `SELECT id FROM users WHERE "chamberId"::text = $1::text AND role IN ${AUTHOR_ROLES} AND lower(btrim(name)) = lower($2) LIMIT 2`,
+      [chamberId, name]);
+    return rows.length === 1 ? rows[0].id : null;
   }
 
   findBySession(sessionId: string): Promise<AgendaItem[]> {
@@ -57,8 +80,10 @@ export class AgendaService {
     const before = await this.findOne(id);
     const patch: Record<string, any> = { ...dto };
     if (patch.pdfUrl === '') patch.pdfUrl = null;
-    // Autor digitado de novo: o vínculo antigo com o vereador deixa de valer
-    if (patch.authorName !== undefined && patch.authorUserId === undefined && patch.authorName !== before.authorName) patch.authorUserId = null;
+    // Autor trocado: refaz o vínculo com o vereador (pelo id enviado ou pelo nome)
+    if (patch.authorUserId !== undefined || (patch.authorName !== undefined && patch.authorName !== before.authorName)) {
+      patch.authorUserId = await this.resolveAuthorUserId(before.chamberId, patch.authorName ?? before.authorName, patch.authorUserId);
+    }
     delete patch.status;
     const r = await this.agendaRepo.update({ id, status: 'pendente' } as any, patch);
     if (!r.affected) throw new BadRequestException('Projeto em votação ou já votado: não pode ser alterado.');

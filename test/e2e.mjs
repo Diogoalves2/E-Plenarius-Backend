@@ -246,6 +246,13 @@ ok((await call('DELETE', `/agenda/${item.id}`, { token: pA.accessToken })).statu
 
 console.log('\n[leitura da matéria no telão]');
 const rItem = (await agendaItem({ title: 'Leitura', authorName: 'Ver 3' })).data;
+ok(rItem.authorUserId === v3.id, 'autoria digitada com o nome do vereador fica vinculada ao cadastro', rItem.authorUserId);
+ok((await agendaItem({ authorName: 'Pres Beta', authorUserId: pB.user.id })).status === 400, 'autor de outra câmara é recusado');
+const lkItem = (await agendaItem({ title: 'Vínculo', authorName: 'Ver 1' })).data;
+const lk = (await call('PATCH', `/agenda/${lkItem.id}`, { token: pA.accessToken, body: { authorName: 'Comissão de Finanças' } })).data;
+const lk2 = (await call('PATCH', `/agenda/${lkItem.id}`, { token: pA.accessToken, body: { authorName: 'Ver 2', authorUserId: v2.id } })).data;
+ok(lkItem.authorUserId === v1.id && lk.authorUserId == null && lk2.authorUserId === v2.id, 'editar o autor refaz o vínculo', [lkItem.authorUserId, lk.authorUserId, lk2.authorUserId].join(','));
+await call('DELETE', `/agenda/${lkItem.id}`, { token: pA.accessToken });
 ok((await call('PATCH', `/voting/present/${rItem.id}`, { token: t2.accessToken })).status === 403, 'vereador comum não exibe matéria no telão');
 const pr = await call('PATCH', `/voting/present/${rItem.id}`, { token: t3.accessToken });
 ok(pr.status === 200 && pr.data?.author?.kind === 'vereador' && pr.data.author.name === 'Ver 3' && pr.data.author.cargo === '1º Secretário(a)',
@@ -484,6 +491,7 @@ ok(pubSecret.nominal === null && pubSecret.verificacao.valid === false, 'votaç�
 ok((await call('GET', `/public/votacoes/${qItem.id}`)).status === 404, 'votação não encerrada não aparece no portal');
 const prof = (await call('GET', `/public/chambers/${chA}/vereadores/${v3.id}`)).data;
 ok(Array.isArray(prof.votos) && prof.votos.every(v => v.choice !== 'secreta'), 'perfil do vereador: só votos de votação aberta');
+ok(prof.autorias?.some(a => a.id === rItem.id), 'perfil do vereador lista as matérias de autoria', JSON.stringify(prof.autorias?.map(a => a.id)));
 const csvRes = await fetch(`${B}/public/chambers/${chA}/dados/votacoes.csv`);
 const csvTxt = await csvRes.text();
 ok(/text\/csv/.test(csvRes.headers.get('content-type')) && csvTxt.includes('sessao;data_sessao;numero'), 'dados abertos em CSV');
@@ -494,6 +502,7 @@ ok(Array.isArray(est.porMes) && est.porMes.reduce((n, m) => n + m.aprovadas + m.
 const estV3 = est.membros?.find(m => m.id === v3.id);
 ok(estV3 && estV3.votos.sim + estV3.votos.nao + estV3.votos.abstencao + estV3.votos.naoVotou === estV3.votos.elegiveis && !('email' in estV3),
   'estatísticas: votos do vereador consistentes, sem e-mail', JSON.stringify(estV3?.votos));
+ok(estV3?.autorias?.total === prof.autorias.length, 'estatísticas: autorias batem com o perfil', JSON.stringify(estV3?.autorias));
 ok(est.membros.every(m => m.votos.elegiveis === est.totais.nominais || m.votos.elegiveis <= est.totais.nominais), 'estatísticas: secreta não entra no nominal');
 ok((await call('GET', '/chambers')).status === 401 && (await call('GET', '/chambers', { token: pA.accessToken })).status === 403,
   'lista de todas as câmaras só para o superadmin');
