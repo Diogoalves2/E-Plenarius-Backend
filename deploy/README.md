@@ -124,3 +124,21 @@ docker compose -p eplenarius-test -f docker-compose.test.yml --env-file .env.tes
 - Opcional: `TRANSCRIPTION_MODEL=whisper-1` (devolve confiança por trecho; padrão `gpt-transcribe`, mais preciso).
 - Áudio de trabalho (MP3 mono) fica em `uploads/recordings/` (entra no backup diário). O original enviado é apagado após a conversão.
 - Processamento é sequencial (um por vez) para não sobrecarregar a VPS compartilhada.
+
+## Backup externo (AWS S3 São Paulo)
+
+Todo dia, depois do backup local, `eplenarius-backup` envia `db/eplenarius/eplenarius-<data>.tar.age`
+para o bucket `backup-vps-k7q3m2` (conta AWS "New Project", região `sa-east-1`, classe Glacier IR).
+
+- Conteúdo: dump do banco + uploads + `.env.prod` (inclui `AUDIT_HMAC_KEY`), criptografado com `age`.
+- A VPS só tem a chave **pública** (`/root/.config/eplenarius-offsite/age-recipient.txt`). A chave
+  privada fica offline com o dono (`backup-age-key.txt`): sem ela ninguém abre os backups.
+- Chave AWS da VPS (`/root/.config/eplenarius-offsite/aws.env`, gravada por `eplenarius-offsite-setkey`):
+  só `PutObject` em `db/eplenarius/*` e `arquivos/eplenarius/*`. Não lê, não lista, não apaga.
+- Object Lock em modo Compliance, 90 dias: ninguém apaga antes do prazo. Lifecycle remove depois de 91 dias.
+- Último envio ok: `/var/lib/eplenarius-offsite/last-ok`. Falha → `exit 1` e linha "offsite: FALHOU" no log.
+
+Restaurar:
+1. Baixe o `.tar.age` no console do S3 (conta New Project → bucket → `db/eplenarius/`).
+2. `age -d -i backup-age-key.txt eplenarius-<data>.tar.age | tar xf -`
+3. `pg_restore` do `db-*.dump`, uploads de `uploads-*.tgz`, segredos de `env.prod`.
