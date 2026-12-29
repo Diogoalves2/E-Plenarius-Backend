@@ -62,12 +62,24 @@ export class VotingGateway implements OnGatewayConnection, OnGatewayDisconnect {
   stats() {
     const nsp: any = this.server;
     let total = 0, authed = 0;
-    for (const s of nsp?.sockets?.values?.() ?? []) { total++; if (s.data?.user) authed++; }
-    const bySession: Record<string, number> = {};
-    for (const [room, set] of nsp?.adapter?.rooms ?? []) {
-      if (typeof room === 'string' && room.startsWith('session:')) bySession[room.slice(8)] = set.size;
+    const everyone = new Set<string>();
+    for (const s of nsp?.sockets?.values?.() ?? []) {
+      total++;
+      if (s.data?.user) { authed++; if (s.data.user.sub) everyone.add(String(s.data.user.sub)); }
     }
-    return { total, authenticated: authed, guests: total - authed, bySession };
+    // Por sessão: cada tela aberta é uma conexão (app do tablet, painel web, telão, portal);
+    // "users" conta pessoas distintas com login, "guests" as telas sem login (telão/público).
+    const bySession: Record<string, { sockets: number; users: number; guests: number }> = {};
+    for (const [room, set] of nsp?.adapter?.rooms ?? []) {
+      if (typeof room !== 'string' || !room.startsWith('session:')) continue;
+      const people = new Set<string>(); let guests = 0;
+      for (const id of set as Set<string>) {
+        const u = nsp.sockets?.get?.(id)?.data?.user;
+        if (u?.sub) people.add(String(u.sub)); else guests++;
+      }
+      bySession[room.slice(8)] = { sockets: set.size, users: people.size, guests };
+    }
+    return { total, authenticated: authed, guests: total - authed, people: everyone.size, bySession };
   }
 
   async handleConnection(client: Socket) {

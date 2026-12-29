@@ -47,6 +47,10 @@ export class Device {
   @Column({ type: 'timestamptz', nullable: true })
   lastHeartbeatAt: Date | null;
 
+  /** Quando o vereador saiu (logout) neste tablet; batimento posterior volta a ficar online. */
+  @Column({ type: 'timestamptz', nullable: true })
+  loggedOutAt: Date | null;
+
   /** 0–100; null = app sem leitura de bateria (versão antiga). */
   @Column({ type: 'int', nullable: true })
   batteryLevel: number | null;

@@ -46,6 +46,13 @@ export class DevicesService {
     return d?.status === 'aprovado';
   }
 
+  /** Logout no tablet: o monitoramento passa a mostrá-lo como desconectado na hora. */
+  async markLoggedOut(deviceId: string): Promise<void> {
+    try {
+      await this.repo.update(deviceId, { loggedOutAt: new Date() });
+    } catch { /* não impede o logout */ }
+  }
+
   async touch(deviceId: string, userId: string): Promise<void> {
     await this.repo.update(deviceId, { lastSeenAt: new Date(), lastUserId: userId });
   }

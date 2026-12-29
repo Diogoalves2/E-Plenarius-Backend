@@ -250,7 +250,8 @@ export class AuthService {
   }
 
   /** Com refreshToken encerra só aquela sessão (ex.: este navegador); sem ele, todas. */
-  async logout(userId: string, refreshToken?: string) {
+  async logout(userId: string, refreshToken?: string, deviceId?: string | null) {
+    if (deviceId) await this.devices.markLoggedOut(deviceId);
     if (refreshToken) {
       await this.refreshTokenRepo.update({ userId, token: sha256(refreshToken), revoked: false }, { revoked: true });
     } else {

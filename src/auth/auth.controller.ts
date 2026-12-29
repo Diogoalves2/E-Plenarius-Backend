@@ -46,7 +46,7 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   @ApiOperation({ summary: 'Logout — revoga o refresh token informado (ou todos)' })
   logout(@CurrentUser() user: any, @Body() dto: LogoutDto) {
-    return this.authService.logout(user.id, dto?.refreshToken);
+    return this.authService.logout(user.id, dto?.refreshToken, user.device);
   }
 
   // ── Verificação em duas etapas (superadmin/presidente no painel web) ──

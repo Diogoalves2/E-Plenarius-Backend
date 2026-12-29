@@ -491,6 +491,12 @@ ok(['pin_errado', 'bloqueio_tentativas', 'bateria_baixa'].every(k => kindsSeen.h
 ok(mon.events.every(e => !JSON.stringify(e).includes('739154')), 'eventos não guardam o PIN digitado');
 const monSec = (await call('GET', '/monitor?group=seguranca', { token: sa.accessToken })).data;
 ok(monSec.events.length > 0 && monSec.events.every(e => monSec.groups.seguranca.includes(e.kind)), 'filtro de eventos por grupo');
+ok((await call('POST', '/auth/logout', { token: offTab.data.accessToken, body: { refreshToken: offTab.data.refreshToken } })).status === 200, 'vereador sai da conta no tablet');
+const tabOut = (await call('GET', '/monitor', { token: sa.accessToken })).data.tablets.find(t => t.id === tabMon?.id);
+ok(tabOut?.loggedOut === true && tabOut.online === false, 'monitoramento: tablet aparece desconectado logo após o logout', JSON.stringify(tabOut && { l: tabOut.loggedOut, o: tabOut.online }));
+await call('POST', '/monitor/heartbeat', { token: offTab.data.accessToken, body: { appVersion: '1.3.0' } });
+const tabBack = (await call('GET', '/monitor', { token: sa.accessToken })).data.tablets.find(t => t.id === tabMon?.id);
+ok(tabBack?.online === true && tabBack.loggedOut === false, 'novo batimento (novo login) volta a ficar online');
 
 console.log('\n[ata automática]');
 ok((await call('PATCH', `/sessions/${sess.id}/end`, { token: pA.accessToken })).status === 200, 'presidente encerra a sessão');

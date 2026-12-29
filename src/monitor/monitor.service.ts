@@ -165,7 +165,7 @@ export class MonitorService implements OnModuleInit, OnModuleDestroy {
         WHERE s.status = 'em_andamento' ORDER BY s."startedAt"`),
       this.db.query(`
         SELECT d.id, d.code, d.label, d.name, d."chamberId", c.name AS "chamberName", d."lastSeenAt", d."lastHeartbeatAt",
-          d."batteryLevel", d.charging, d."appVersion", d."otaUpdateId", d."lastScreen", u.name AS "userName",
+          d."batteryLevel", d.charging, d."appVersion", d."otaUpdateId", d."lastScreen", d."loggedOutAt", u.name AS "userName",
           EXISTS (SELECT 1 FROM sessions s WHERE s."chamberId"::text = d."chamberId"::text AND s.status = 'em_andamento') AS "chamberLive"
         FROM devices d JOIN chambers c ON c.id::text = d."chamberId"::text
         LEFT JOIN users u ON u.id::text = d."lastUserId"::text
@@ -197,11 +197,12 @@ export class MonitorService implements OnModuleInit, OnModuleDestroy {
     ]);
 
     const now = Date.now();
-    const sockets = VotingGateway.instance?.stats() ?? { total: 0, authenticated: 0, guests: 0, bySession: {} };
-    const tabletRows = tablets.map((t: any) => ({
-      ...t,
-      online: !!t.lastHeartbeatAt && now - new Date(t.lastHeartbeatAt).getTime() < ONLINE_MS,
-    }));
+    const sockets = VotingGateway.instance?.stats() ?? { total: 0, authenticated: 0, guests: 0, people: 0, bySession: {} as Record<string, { sockets: number; users: number; guests: number }> };
+    const tabletRows = tablets.map((t: any) => {
+      const beat = t.lastHeartbeatAt ? new Date(t.lastHeartbeatAt).getTime() : 0;
+      const loggedOut = !!t.loggedOutAt && new Date(t.loggedOutAt).getTime() >= beat;
+      return { ...t, loggedOut, online: !loggedOut && !!beat && now - beat < ONLINE_MS };
+    });
     const mem = process.memoryUsage();
     const lagMs = { mean: this.lag.mean / 1e6, p99: this.lag.percentile(99) / 1e6, max: this.lag.max / 1e6 };
     this.lag.reset();
@@ -214,7 +215,7 @@ export class MonitorService implements OnModuleInit, OnModuleDestroy {
     if (errors24) alerts.push({ level: 'warn', message: `${errors24} erro(s) da API nas últimas 24 h.` });
     const locks24 = count(r => r.kind === 'bloqueio_tentativas');
     if (locks24) alerts.push({ level: 'warn', message: `${locks24} bloqueio(s) por tentativas erradas de senha/PIN nas últimas 24 h.` });
-    const offlineLive = tabletRows.filter((t: any) => t.chamberLive && !t.online && t.lastHeartbeatAt);
+    const offlineLive = tabletRows.filter((t: any) => t.chamberLive && !t.online && !t.loggedOut && t.lastHeartbeatAt);
     if (offlineLive.length) alerts.push({ level: 'warn', message: `${offlineLive.length} tablet(s) sem sinal em câmara com sessão ao vivo.` });
     const lowBat = tabletRows.filter((t: any) => t.online && t.batteryLevel != null && t.batteryLevel <= LOW_BATTERY && !t.charging);
     if (lowBat.length) alerts.push({ level: 'warn', message: `${lowBat.length} tablet(s) com bateria baixa (≤ ${LOW_BATTERY}%) fora da tomada.` });
@@ -236,9 +237,12 @@ export class MonitorService implements OnModuleInit, OnModuleDestroy {
         eventLoopLagMs: lagMs,
         db: { latencyMs: dbLatencyMs, sizeBytes: dbInfo[0]?.size ? Number(dbInfo[0].size) : null, connections: dbInfo[0]?.connections ?? null },
         disk,
-        sockets: { total: sockets.total, authenticated: sockets.authenticated, guests: sockets.guests },
+        sockets: { total: sockets.total, authenticated: sockets.authenticated, guests: sockets.guests, people: sockets.people },
       },
-      live: live.map((s: any) => ({ ...s, connected: sockets.bySession[s.id] ?? 0 })),
+      live: live.map((s: any) => {
+        const c = sockets.bySession[s.id] ?? { sockets: 0, users: 0, guests: 0 };
+        return { ...s, connected: c.users, connectedGuests: c.guests, connectedSockets: c.sockets };
+      }),
       tablets: tabletRows,
       events,
       stats24h,

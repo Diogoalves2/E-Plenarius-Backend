@@ -11,6 +11,7 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Public } from '../common/decorators/public.decorator';
 import { ChamberAccessService } from '../common/access/chamber-access.service';
 import { AtaService } from './ata.service';
+import { DevicesService } from '../devices/devices.service';
 import { IsString, Matches } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 
@@ -30,6 +31,7 @@ export class SessionsController {
     private readonly access: ChamberAccessService,
     private readonly ataService: AtaService,
     private readonly chambers: ChambersService,
+    private readonly devices: DevicesService,
   ) {}
 
   @Post()
@@ -135,7 +137,9 @@ export class SessionsController {
   @Delete('leave')
   @HttpCode(200)
   @ApiOperation({ summary: 'Sair da sessão ativa (remove presença e notifica quórum)' })
-  leaveActiveSession(@CurrentUser() user: any) {
+  async leaveActiveSession(@CurrentUser() user: any) {
+    // O app do tablet chama esta rota ao sair da conta (inclusive APKs antigos)
+    if (user.device) await this.devices.markLoggedOut(user.device);
     return this.sessionsService.leaveActiveSession(user.id, user.chamberId ?? undefined);
   }
 }
