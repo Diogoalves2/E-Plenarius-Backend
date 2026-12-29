@@ -1,4 +1,5 @@
 import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { monitor } from '../../monitor/monitor-bus';
 
 /**
  * Bloqueio após tentativas erradas de senha/PIN (login e confirmação de voto).
@@ -34,6 +35,11 @@ export class LoginAttemptsService {
     if (entry.count >= max) {
       entry.lockedUntil = now + lockMs;
       this.logger.warn(`bloqueado ${key} por ${lockMs / 60000} min`);
+      const userId = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.exec(key)?.[0] ?? null;
+      const what = key.startsWith('pwd:') ? 'senha' : key.startsWith('mfa:') ? 'código 2FA'
+        : key.startsWith('pin:vote:') ? 'PIN de voto' : key.startsWith('pin:dev:') ? 'PIN (tablet autorizado)'
+        : key.startsWith('pin:new:') ? 'PIN (limite geral, aparelhos não autorizados)' : 'PIN';
+      monitor({ kind: 'bloqueio_tentativas', level: 'warn', userId, message: `Bloqueio de ${lockMs / 60000} min após ${max} tentativas erradas de ${what}.`, detail: { key } });
     }
     this.failures.set(key, entry);
     // Mapa em memória não cresce sem limite (chaves por IP)

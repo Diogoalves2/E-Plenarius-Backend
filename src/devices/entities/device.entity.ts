@@ -43,6 +43,26 @@ export class Device {
   @Column({ type: 'timestamptz', nullable: true })
   lastSeenAt: Date | null;
 
+  // ── Telemetria do app (batimento a cada minuto) ──
+  @Column({ type: 'timestamptz', nullable: true })
+  lastHeartbeatAt: Date | null;
+
+  /** 0–100; null = app sem leitura de bateria (versão antiga). */
+  @Column({ type: 'int', nullable: true })
+  batteryLevel: number | null;
+
+  @Column({ type: 'boolean', nullable: true })
+  charging: boolean | null;
+
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  appVersion: string | null;
+
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  otaUpdateId: string | null;
+
+  @Column({ type: 'varchar', length: 60, nullable: true })
+  lastScreen: string | null;
+
   @CreateDateColumn()
   createdAt: Date;
 }

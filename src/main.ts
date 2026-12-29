@@ -8,6 +8,7 @@ import { mkdirSync } from 'fs';
 import { isIP } from 'net';
 import { timingSafeEqual } from 'crypto';
 import { AppModule } from './app.module';
+import { monitor, flushMonitor } from './monitor/monitor-bus';
 
 @Catch()
 class GlobalExceptionFilter implements ExceptionFilter {
@@ -26,6 +27,21 @@ class GlobalExceptionFilter implements ExceptionFilter {
       ? exception.getResponse()
       : { statusCode: 500, message: 'Internal server error' };
 
+    if (host.getType() === 'http') {
+      const path = String(req?.originalUrl ?? req?.url ?? '').split('?')[0].slice(0, 160);
+      const base = { ip: req?.ip ?? null, userId: req?.user?.id ?? null, chamberId: req?.user?.chamberId ?? null };
+      const msg = typeof (message as any)?.message === 'string' ? (message as any).message : '';
+      if (status >= 500) {
+        monitor({ ...base, kind: 'erro_api', level: 'error', message: `${req?.method} ${path} → ${status}: ${String((exception as any)?.message ?? exception).slice(0, 180)}` });
+      } else if (status === 429 && !/tentativas incorretas/i.test(msg)) {
+        monitor({ ...base, kind: 'limite_requisicoes', level: 'warn', message: `Excesso de requisições: ${req?.method} ${path}` });
+      } else if (status === 403 && /outra câmara|não pertence à câmara/i.test(msg)) {
+        monitor({ ...base, kind: 'acesso_negado', level: 'warn', message: `Tentativa de acesso a dados de outra câmara: ${req?.method} ${path}` });
+      } else if (status === 404 && /^Cannot (GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) /.test(msg)) {
+        monitor({ ...base, kind: 'varredura', level: 'info', message: `Rota inexistente: ${req?.method} ${path}` });
+      }
+    }
+
     if (status >= 500) {
       const err = exception as any;
       this.logger.error(
@@ -37,6 +53,17 @@ class GlobalExceptionFilter implements ExceptionFilter {
     res.status(status).json(message);
   }
 }
+
+process.on('unhandledRejection', (reason: any) => {
+  new Logger('Process').error(`unhandledRejection: ${reason?.message ?? reason}`, reason?.stack);
+  monitor({ kind: 'erro_processo', level: 'critical', message: `Promessa rejeitada sem tratamento: ${String(reason?.message ?? reason).slice(0, 220)}` });
+});
+process.on('uncaughtException', (err: any) => {
+  new Logger('Process').error(`uncaughtException: ${err?.message}`, err?.stack);
+  monitor({ kind: 'erro_processo', level: 'critical', message: `Falha não tratada (API reiniciando): ${String(err?.message ?? err).slice(0, 220)}` });
+  // Mesmo comportamento de antes (o processo sai e o Docker reinicia), mas grava o evento primeiro
+  void flushMonitor().finally(() => setTimeout(() => process.exit(1), 300));
+});
 
 async function bootstrap() {
   const uploadsDir = process.env.UPLOADS_DIR || join(process.cwd(), 'uploads');

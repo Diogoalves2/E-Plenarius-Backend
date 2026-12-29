@@ -6,6 +6,7 @@ import { IntegrityCheckpoint } from './entities/integrity-checkpoint.entity';
 import { canonicalJson, GENESIS_HASH, sha256 } from '../common/integrity';
 import { withPublicUser } from '../common/serialize';
 import { seal, sealEnabled, sealMatches } from '../common/seal';
+import { monitor } from '../monitor/monitor-bus';
 
 interface LogInput {
   chamberId: string;
@@ -203,8 +204,10 @@ export class AuditService implements OnApplicationBootstrap {
       : null;
     const base = { total: logs.length, seal: (sealOn ? 'ativo' : 'desativado') as 'ativo' | 'desativado', checkpointSeq: cp?.seq ?? null };
     let sealed = 0, unsealed = 0;
-    const fail = (brokenAt: string | undefined, reason: string): ChainVerification =>
-      ({ valid: false, brokenAt, reason, ...base, sealed, unsealed });
+    const fail = (brokenAt: string | undefined, reason: string): ChainVerification => {
+      monitor({ kind: 'integridade', level: 'critical', chamberId, message: `Cadeia de auditoria inválida: ${reason}` });
+      return { valid: false, brokenAt, reason, ...base, sealed, unsealed };
+    };
 
     if (cp && !sealMatches('checkpoint', AuditService.checkpointValue(cp), cp.seal)) {
       return fail(cp.id, 'checkpoint com selo inválido');

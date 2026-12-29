@@ -20,6 +20,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { ImageKind, optimizeImage } from '../common/image-optimizer';
+import { monitor } from '../monitor/monitor-bus';
 
 const UPLOADS_DIR      = process.env.UPLOADS_DIR || join(process.cwd(), 'uploads');
 const SYSTEM_LOGO_FILE = join(UPLOADS_DIR, 'system_logo.txt');
@@ -54,6 +55,7 @@ async function assertFileSignature(path: string, mime: string): Promise<void> {
     : false;
   if (!ok) {
     await unlink(path).catch(() => {});
+    monitor({ kind: 'upload_suspeito', level: 'warn', message: `Arquivo recusado: conteúdo não corresponde ao tipo ${mime}.` });
     throw new BadRequestException('O conteúdo do arquivo não corresponde ao formato informado.');
   }
   if (mime === 'image/svg+xml') {
@@ -61,6 +63,7 @@ async function assertFileSignature(path: string, mime: string): Promise<void> {
     const svg = readFileSync(path, 'utf8');
     if (/<script|<foreignObject|<iframe|<embed|<object|\son[a-z]+\s*=|javascript:|data:text\/html/i.test(svg)) {
       await unlink(path).catch(() => {});
+      monitor({ kind: 'upload_suspeito', level: 'warn', message: 'SVG com script/eventos recusado no envio de logo.' });
       throw new BadRequestException('SVG com conteúdo ativo (script/eventos) não é permitido.');
     }
   }

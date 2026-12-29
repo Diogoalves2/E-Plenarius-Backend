@@ -475,6 +475,23 @@ ok((await call('PATCH', `/users/${v1.id}`, { token: pA.accessToken, body: { avat
 ok((await call('PATCH', `/chambers/${chA}`, { token: sa.accessToken, body: { logoUrl: 'https://evil.example/l.png' } })).status === 400, 'logo com endereço externo recusada');
 ok((await fetch(`${B.replace(/\/api$/, '')}/uploads/recordings/tmp/x`)).status === 404, 'envio de gravação em andamento não é público');
 
+console.log('\n[monitoramento]');
+const hb = await call('POST', '/monitor/heartbeat', { token: offTab.data.accessToken, body: { battery: 0.15, charging: false, appVersion: '1.2.0', screen: 'home' } });
+ok(hb.status === 200, 'tablet envia batimento (bateria, versão, tela)', hb.status);
+ok((await call('POST', '/monitor/heartbeat', { token: pA.accessToken, body: {} })).status === 403, 'batimento só de tablet autorizado');
+ok((await call('POST', '/monitor/heartbeat', { token: offTab.data.accessToken, body: { battery: 7 } })).status === 400, 'batimento com bateria fora de 0–1 recusado');
+ok((await call('GET', '/monitor', { token: pA.accessToken })).status === 403 && (await call('GET', '/monitor')).status === 401, 'painel de monitoramento só para o superadmin');
+await new Promise(r => setTimeout(r, 2600)); // eventos são gravados em lote a cada 2 s
+const mon = (await call('GET', '/monitor', { token: sa.accessToken })).data;
+const tabMon = mon?.tablets?.find(t => t.online && t.batteryLevel === 15);
+ok(['ok', 'warn', 'critical'].includes(mon?.status) && mon.system?.db?.latencyMs >= 0 && Array.isArray(mon.live), 'monitoramento: estado do sistema e sessões ao vivo', mon?.status);
+ok(!!tabMon && tabMon.appVersion === '1.2.0' && tabMon.lastScreen === 'home', 'monitoramento: tablet online com bateria e versão', JSON.stringify(tabMon && { b: tabMon.batteryLevel, v: tabMon.appVersion }));
+const kindsSeen = new Set(mon.events.map(e => e.kind));
+ok(['pin_errado', 'bloqueio_tentativas', 'bateria_baixa'].every(k => kindsSeen.has(k)), 'monitoramento registra PIN errado, bloqueio e bateria baixa', [...kindsSeen].join(','));
+ok(mon.events.every(e => !JSON.stringify(e).includes('739154')), 'eventos não guardam o PIN digitado');
+const monSec = (await call('GET', '/monitor?group=seguranca', { token: sa.accessToken })).data;
+ok(monSec.events.length > 0 && monSec.events.every(e => monSec.groups.seguranca.includes(e.kind)), 'filtro de eventos por grupo');
+
 console.log('\n[ata automática]');
 ok((await call('PATCH', `/sessions/${sess.id}/end`, { token: pA.accessToken })).status === 200, 'presidente encerra a sessão');
 const ata1 = (await call('GET', `/sessions/${sess.id}/ata`)).data;

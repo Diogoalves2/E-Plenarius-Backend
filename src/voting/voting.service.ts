@@ -17,6 +17,7 @@ import { decide, presidentMayVote } from '../common/legislative';
 import { seal, sealEnabled, sealMatches } from '../common/seal';
 import { ChambersService } from '../chambers/chambers.service';
 import { LoginAttemptsService } from '../common/access/login-attempts.service';
+import { monitor } from '../monitor/monitor-bus';
 
 const VOTER_ROLES = ['vereador', 'presidente', 'vice_presidente'];
 
@@ -297,6 +298,7 @@ export class VotingService {
       this.attempts.assertNotLocked(key);
       const u = await this.usersRepo.createQueryBuilder('u').addSelect('u.pinHash').where('u.id = :id', { id: user.id }).getOne();
       if (!u || !(await u.validatePin(dto.pin))) {
+        monitor({ kind: 'pin_errado', level: 'warn', ip: ipAddress, userId: user.id, chamberId: user.chamberId, message: 'PIN incorreto na confirmação de voto.' });
         this.attempts.registerFailure(key);
         throw new UnauthorizedException({ statusCode: 401, code: 'PIN_INVALID', message: 'PIN incorreto.' });
       }
@@ -469,6 +471,10 @@ export class VotingService {
       }
     }
 
+    if (problems.length) {
+      monitor({ kind: 'integridade', level: 'critical', chamberId: item.chamberId,
+        message: `Verificação da votação ${item.number} falhou: ${problems.join('; ').slice(0, 220)}` });
+    }
     return {
       valid: problems.length === 0,
       agendaItemId,

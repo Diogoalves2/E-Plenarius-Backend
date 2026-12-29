@@ -9,6 +9,7 @@ import { Logger } from '@nestjs/common';
 import { AgendaService } from '../agenda/agenda.service';
 import { ChambersService } from '../chambers/chambers.service';
 import { maskSecretCounts } from '../common/integrity';
+import { monitor } from '../monitor/monitor-bus';
 
 /**
  * Navegador só conecta a partir do painel oficial (FRONTEND_URL). Bridge e clientes sem
@@ -30,7 +31,14 @@ function originAllowed(origin: string | undefined, host?: string): boolean {
 @WebSocketGateway({
   cors: { origin: (origin: string | undefined, cb: (e: Error | null, ok?: boolean) => void) => cb(null, originAllowed(origin)), credentials: true },
   // allowRequest vale também para WebSocket puro (o navegador não aplica CORS a ele)
-  allowRequest: (req: any, cb: (err: string | null | undefined, ok: boolean) => void) => cb(null, originAllowed(req.headers.origin, req.headers.host)),
+  allowRequest: (req: any, cb: (err: string | null | undefined, ok: boolean) => void) => {
+    const ok = originAllowed(req.headers.origin, req.headers.host);
+    if (!ok) {
+      const ip = String(req.headers['x-real-ip'] ?? req.headers['x-forwarded-for'] ?? req.socket?.remoteAddress ?? '').split(',')[0].trim();
+      monitor({ kind: 'socket_recusado', level: 'warn', message: `Conexão ao vivo recusada de origem não autorizada: ${String(req.headers.origin).slice(0, 120)}`, ip });
+    }
+    cb(null, ok);
+  },
   namespace: '/voting',
   maxHttpBufferSize: 16_000,
 })
@@ -39,12 +47,28 @@ export class VotingGateway implements OnGatewayConnection, OnGatewayDisconnect {
   server: Server;
 
   private readonly logger = new Logger(VotingGateway.name);
+  /** Lido pelo monitoramento (conexões ao vivo por sessão). */
+  static instance: VotingGateway | null = null;
 
   constructor(
     private readonly jwtService: JwtService,
     private readonly agendaService: AgendaService,
     private readonly chambersService: ChambersService,
-  ) {}
+  ) {
+    VotingGateway.instance = this;
+  }
+
+  /** Conexões abertas: total, com login, visitantes (telão) e por sala de sessão. */
+  stats() {
+    const nsp: any = this.server;
+    let total = 0, authed = 0;
+    for (const s of nsp?.sockets?.values?.() ?? []) { total++; if (s.data?.user) authed++; }
+    const bySession: Record<string, number> = {};
+    for (const [room, set] of nsp?.adapter?.rooms ?? []) {
+      if (typeof room === 'string' && room.startsWith('session:')) bySession[room.slice(8)] = set.size;
+    }
+    return { total, authenticated: authed, guests: total - authed, bySession };
+  }
 
   async handleConnection(client: Socket) {
     const token = client.handshake.auth?.token || client.handshake.headers?.authorization?.split(' ')[1];

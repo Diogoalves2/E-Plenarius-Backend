@@ -18,6 +18,7 @@ import { Session } from '../sessions/entities/session.entity';
 import { LoginDto, RefreshTokenDto, MobileLoginDto } from './dto/login.dto';
 import { JwtPayload } from './strategies/jwt.strategy';
 import { MfaService } from './mfa/mfa.service';
+import { monitor, maskIdentifier } from '../monitor/monitor-bus';
 
 @Injectable()
 export class AuthService {
@@ -47,6 +48,7 @@ export class AuthService {
     }
     if (!user) {
       this.logger.warn(`[login] user not found: ${dto.identifier}`);
+      monitor({ kind: 'login_falhou', level: 'warn', ip, message: `Login com usuário inexistente (${maskIdentifier(dto.identifier)})` });
       throw new UnauthorizedException('Credenciais inválidas');
     }
 
@@ -63,6 +65,8 @@ export class AuthService {
     }
     if (!valid) {
       this.logger.warn(`[login] senha invalida user=${user.id}`);
+      monitor({ kind: 'login_falhou', level: 'warn', ip, userId: user.id, chamberId: user.chamberId,
+        message: `Senha incorreta para ${user.name} (${user.role})` });
       this.attempts.registerFailure(pwdKeys[0]);
       this.attempts.registerFailure(pwdKeys[1], 30, 30 * 60 * 1000);
       throw new UnauthorizedException('Credenciais inválidas');
@@ -165,6 +169,8 @@ export class AuthService {
     pinKeys.forEach(k => this.attempts.assertNotLocked(k));
     const valid = await user.validatePin(dto.pin);
     if (!valid) {
+      monitor({ kind: 'pin_errado', level: 'warn', ip, userId: user.id, chamberId: user.chamberId,
+        message: `PIN incorreto no login do app: ${user.name} (${trusted ? `tablet ${device!.label || device!.code}` : 'aparelho não autorizado'})` });
       this.attempts.registerFailure(pinKeys[0]);
       if (pinKeys[1]) this.attempts.registerFailure(pinKeys[1], 20, 60 * 60 * 1000);
       throw new UnauthorizedException('PIN incorreto');
@@ -216,6 +222,8 @@ export class AuthService {
     // Token já usado sendo reapresentado = provável roubo: revoga tudo do usuário.
     if (stored.revoked) {
       this.logger.warn(`[refresh] reuso de token revogado user=${stored.userId} — revogando todos`);
+      monitor({ kind: 'token_reutilizado', level: 'critical', userId: stored.userId, chamberId: stored.user?.chamberId ?? null,
+        message: `Token de sessão já usado foi reapresentado (possível roubo): todas as sessões de ${stored.user?.name ?? 'usuário'} foram encerradas.` });
       await this.refreshTokenRepo.update({ userId: stored.userId, revoked: false }, { revoked: true });
       throw new UnauthorizedException('Refresh token inválido ou expirado');
     }

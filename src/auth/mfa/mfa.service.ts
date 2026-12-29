@@ -13,6 +13,7 @@ import { LoginAttemptsService } from '../../common/access/login-attempts.service
 import { sha256 } from '../../common/integrity';
 import { decryptSecret, encryptSecret, secretBoxAvailable } from '../../common/secret-box';
 import { base32Encode, otpauthUrl, verifyTotp } from './totp';
+import { monitor } from '../../monitor/monitor-bus';
 
 /** Perfis do painel web com 2FA obrigatória (quem conduz a sessão ou administra). Tablet: PIN + tablet aprovado. */
 export const MFA_ROLES = ['superadmin', 'presidente', 'vice_presidente'];
@@ -112,6 +113,7 @@ export class MfaService {
     this.attempts.assertNotLocked(key);
     const step = verifyTotp(decryptSecret(u.mfaPendingSecret), code.trim(), null);
     if (step == null) {
+      monitor({ kind: 'mfa_falhou', level: 'warn', ip, userId: u.id, chamberId: u.chamberId, message: 'Código 2FA incorreto ao ativar a verificação em duas etapas.' });
       this.attempts.registerFailure(key);
       throw new UnauthorizedException('Código incorreto. Confira o horário do celular e tente o código atual.');
     }
@@ -159,6 +161,7 @@ export class MfaService {
         return 'recovery';
       }
     }
+    monitor({ kind: 'mfa_falhou', level: 'warn', ip, userId: u.id, chamberId: u.chamberId, message: 'Código 2FA incorreto no login.' });
     this.attempts.registerFailure(key);
     throw new UnauthorizedException('Código incorreto.');
   }

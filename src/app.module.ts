@@ -21,6 +21,7 @@ import { RegimentoModule } from './regimento/regimento.module';
 import { DevicesModule } from './devices/devices.module';
 import { TransparencyModule } from './transparency/transparency.module';
 import { RecordingsModule } from './recordings/recordings.module';
+import { MonitorModule } from './monitor/monitor.module';
 
 @Module({
   imports: [
@@ -88,6 +89,7 @@ import { RecordingsModule } from './recordings/recordings.module';
     DevicesModule,
     TransparencyModule,
     RecordingsModule,
+    MonitorModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: HttpThrottlerGuard }, DatabaseIntegrityService],
