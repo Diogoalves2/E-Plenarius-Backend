@@ -20,7 +20,7 @@ main() {
   local verb rt id
   read -r verb rt id _ <<<"${SSH_ORIGINAL_COMMAND:-}"
   [ "$verb" = ota ] || { echo "comando não permitido" >&2; exit 2; }
-  [[ "$rt" =~ ^[0-9A-Za-z._-]{1,40}$ ]] || { echo "runtime inválido" >&2; exit 2; }
+  [[ "$rt" =~ ^[0-9A-Za-z][0-9A-Za-z._-]{0,39}$ && "$rt" != *..* ]] || { echo "runtime inválido" >&2; exit 2; }
   [[ "$id" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || { echo "id inválido" >&2; exit 2; }
 
   exec 9>/var/lock/eplenarius-ota.lock
