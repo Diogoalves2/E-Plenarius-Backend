@@ -228,6 +228,34 @@ export class SessionsService implements OnModuleInit, OnModuleDestroy {
     return saved;
   }
 
+  /**
+   * Presidente marca a presença de um membro pelo painel (além da automática pelo tablet).
+   * Fica na auditoria como `presence:manual`, com o presidente como autor.
+   */
+  async markPresenceManually(sessionId: string, memberId: string, byUserId: string, ip?: string): Promise<SessionPresence> {
+    const session = await this.findOne(sessionId);
+    if (session.status !== 'em_andamento')
+      throw new BadRequestException('A presença só pode ser marcada com a sessão em andamento.');
+    const [member] = await this.presenceRepo.query(
+      `SELECT id, role, "isActive", "chamberId" FROM users WHERE id = $1`, [memberId]);
+    if (!member || String(member.chamberId) !== String(session.chamberId))
+      throw new NotFoundException('Membro não encontrado nesta câmara');
+    if (!member.isActive) throw new BadRequestException('Membro inativo não pode ter presença marcada.');
+    if (!['vereador', 'presidente', 'vice_presidente'].includes(member.role))
+      throw new BadRequestException('Só vereadores e membros da Mesa têm presença na sessão.');
+    const existing = await this.presenceRepo.findOne({ where: { sessionId, userId: memberId } });
+    if (existing) return existing;
+    const saved = await this.presenceRepo.save(this.presenceRepo.create({ sessionId, userId: memberId }));
+    await this.audit.log({
+      chamberId: session.chamberId, sessionId, userId: byUserId, action: 'presence:manual',
+      targetType: 'user', targetId: memberId, ipAddress: ip,
+    });
+    const presentCount = await this.presenceRepo.count({ where: { sessionId } });
+    this.gateway.emitToSession(sessionId, 'quorum:updated', { sessionId, presentCount, userId: memberId, action: 'added' });
+    this.presiding.refresh(sessionId).catch(() => undefined);
+    return saved;
+  }
+
   async getPresences(sessionId: string) {
     const list = await this.presenceRepo.find({ where: { sessionId }, relations: ['user'] });
     return list.map(p => withPublicUser(p, 'user'));

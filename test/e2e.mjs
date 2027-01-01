@@ -559,6 +559,22 @@ ok((await phase(tSec, 'ordem_do_dia')).status === 403, 'secretário perde os con
 ok((await phase(tP2, 'ordem_do_dia')).status === 200, 'presidente retoma os controles');
 await call('POST', `/sessions/${sess.id}/presence`, { token: wVp.accessToken });
 
+console.log('\n[presença manual pelo presidente]');
+const v5 = (await mk(5)).data;
+const markP = (t, uid) => call('POST', `/sessions/${sess.id}/presence/${uid}`, { token: t.accessToken });
+ok((await markP(wVp, v5.id)).status === 403, 'vice não marca presença de outro membro');
+ok((await markP(t4, v5.id)).status === 403, 'vereador não marca presença de outro membro');
+ok((await markP(pB, v5.id)).status === 403, 'presidente de outra câmara não marca presença');
+const mp = await markP(pA, v5.id);
+ok(mp.status === 201 && mp.data?.userId === v5.id, 'presidente marca a presença manualmente', mp.status);
+ok((await call('GET', `/sessions/${sess.id}/presences`)).data.some(p => p.userId === v5.id), 'presença manual entra no quórum');
+ok((await markP(pA, v5.id)).status === 201, 'marcar de novo não duplica');
+ok((await call('GET', `/sessions/${sess.id}/presences`)).data.filter(p => p.userId === v5.id).length === 1, 'uma presença só por membro');
+ok((await markP(pA, v2.id)).status === 400, 'membro inativo não recebe presença');
+ok((await markP(pA, '00000000-0000-4000-8000-000000000000')).status === 404, 'membro inexistente: 404');
+const audMan = (await call('GET', `/audit/chamber/${chA}?limit=1000`, { token: pA.accessToken })).data;
+ok(audMan.some(l => l.action === 'presence:manual' && l.targetId === v5.id && l.userId === pA.user.id), 'presença manual fica na auditoria com o presidente como autor');
+
 console.log('\n[ata automática]');
 ok((await call('PATCH', `/sessions/${sess.id}/end`, { token: pA.accessToken })).status === 200, 'presidente encerra a sessão');
 const ata1 = (await call('GET', `/sessions/${sess.id}/ata`)).data;
