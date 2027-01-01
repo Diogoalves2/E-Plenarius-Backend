@@ -256,6 +256,25 @@ export class SessionsService implements OnModuleInit, OnModuleDestroy {
     return saved;
   }
 
+  /** Presidente desmarca a presença de um membro pelo painel. Auditoria: `presence:manual_removed`. */
+  async unmarkPresenceManually(sessionId: string, memberId: string, byUserId: string, ip?: string): Promise<void> {
+    const session = await this.findOne(sessionId);
+    if (session.status !== 'em_andamento')
+      throw new BadRequestException('A presença só pode ser desmarcada com a sessão em andamento.');
+    const [member] = await this.presenceRepo.query(`SELECT id, "chamberId" FROM users WHERE id = $1`, [memberId]);
+    if (!member || String(member.chamberId) !== String(session.chamberId))
+      throw new NotFoundException('Membro não encontrado nesta câmara');
+    const res = await this.presenceRepo.delete({ sessionId, userId: memberId });
+    if (!res.affected) return;
+    await this.audit.log({
+      chamberId: session.chamberId, sessionId, userId: byUserId, action: 'presence:manual_removed',
+      targetType: 'user', targetId: memberId, ipAddress: ip,
+    });
+    const presentCount = await this.presenceRepo.count({ where: { sessionId } });
+    this.gateway.emitToSession(sessionId, 'quorum:updated', { sessionId, presentCount, userId: memberId, action: 'removed' });
+    this.presiding.refresh(sessionId).catch(() => undefined);
+  }
+
   async getPresences(sessionId: string) {
     const list = await this.presenceRepo.find({ where: { sessionId }, relations: ['user'] });
     return list.map(p => withPublicUser(p, 'user'));

@@ -575,6 +575,18 @@ ok((await markP(pA, '00000000-0000-4000-8000-000000000000')).status === 404, 'me
 const audMan = (await call('GET', `/audit/chamber/${chA}?limit=1000`, { token: pA.accessToken })).data;
 ok(audMan.some(l => l.action === 'presence:manual' && l.targetId === v5.id && l.userId === pA.user.id), 'presença manual fica na auditoria com o presidente como autor');
 
+const unmarkP = (t, uid) => call('DELETE', `/sessions/${sess.id}/presence/${uid}`, { token: t.accessToken });
+ok((await unmarkP(wVp, v5.id)).status === 403, 'vice não desmarca presença');
+ok((await unmarkP(t4, v5.id)).status === 403, 'vereador não desmarca presença');
+ok((await unmarkP(pB, v5.id)).status === 403, 'presidente de outra câmara não desmarca presença');
+ok((await unmarkP(pA, v5.id)).status === 200, 'presidente desmarca a presença');
+ok(!(await call('GET', `/sessions/${sess.id}/presences`)).data.some(p => p.userId === v5.id), 'presença desmarcada sai do quórum');
+ok((await unmarkP(pA, v5.id)).status === 200, 'desmarcar de novo não dá erro');
+ok((await unmarkP(pA, '00000000-0000-4000-8000-000000000000')).status === 404, 'desmarcar membro inexistente: 404');
+const audUn = (await call('GET', `/audit/chamber/${chA}?limit=1000`, { token: pA.accessToken })).data;
+ok(audUn.filter(l => l.action === 'presence:manual_removed' && l.targetId === v5.id && l.userId === pA.user.id).length === 1, 'desmarcação fica na auditoria (uma vez)');
+ok((await markP(pA, v5.id)).status === 201, 'presidente marca de novo');
+
 console.log('\n[ata automática]');
 ok((await call('PATCH', `/sessions/${sess.id}/end`, { token: pA.accessToken })).status === 200, 'presidente encerra a sessão');
 const ata1 = (await call('GET', `/sessions/${sess.id}/ata`)).data;

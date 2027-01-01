@@ -171,6 +171,23 @@ export class SessionsController {
     return this.sessionsService.markPresenceManually(id, memberId, user.id, ip);
   }
 
+  @Delete(':id/presence/:userId')
+  @HttpCode(200)
+  @UseGuards(RolesGuard)
+  @Roles('presidente')
+  @ApiOperation({ summary: 'Presidente desmarca manualmente a presença de um membro' })
+  async unmarkPresence(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('userId', ParseUUIDPipe) memberId: string,
+    @CurrentUser() user: any,
+    @Ip() ip: string,
+  ) {
+    await this.access.assertSession(user, id);
+    await this.chambers.assertVotingAccess(user, ip);
+    await this.sessionsService.unmarkPresenceManually(id, memberId, user.id, ip);
+    return { ok: true };
+  }
+
   @Get(':id/presences')
   @Public()
   @ApiOperation({ summary: 'Listar presenças da sessão' })
